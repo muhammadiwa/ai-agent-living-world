@@ -20,7 +20,11 @@ camera.position.set(88, 62, 122);
 const controls = new OrbitControls(camera, canvas);
 controls.target.set(-4, 12, -6);
 controls.enableDamping = true;
-controls.dampingFactor = 0.06;
+controls.dampingFactor = 0.075;   // glide orbit halus, tidak berhenti mendadak
+controls.rotateSpeed = 0.72;
+controls.zoomSpeed = 0.65;        // zoom gradual
+controls.panSpeed = 0.75;
+controls.screenSpacePanning = false;
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.minDistance = 6;
 controls.maxDistance = 340;
@@ -2817,7 +2821,7 @@ drawPipeline();
 // ---------- preset kamera + POV jalan antar-lantai ----------
 // koordinat dunia gedung: x -32..16 (ruangan) + menara tangga x 16..23,
 // z -34 (dinding belakang) .. -6 (fasad/pintu utama), tiap lantai tinggi 7
-const EYE = 3.4;   // tinggi mata POV di atas lantai
+const EYE = 2.85;  // tinggi mata presisi skala avatar (kepala ~2.66-3.0, lantai 7)
 const W = (x, y, z) => new THREE.Vector3(x - 8, y, z - 20);   // lokal office -> dunia
 const floorEyeY = f => f * FH + EYE;
 const VIEWS = {
@@ -2828,7 +2832,7 @@ const VIEWS = {
   taman: { pos: [2, 64, -132], tgt: [-2, 0, -43], fov: 52 },
   semua: { pos: [88, 62, 122], tgt: [-4, 12, -6], fov: 46 },
   // L1: di dalam ruangan dekat lounge/pintu masuk, setinggi mata berdiri
-  l1: { pos: [3.4, 3.35, -7.2], tgt: [-6.0, 1.3, -28], fov: 62, floor: 0 },
+  l1: { pos: [3.4, 2.9, -7.2], tgt: [-6.0, 1.6, -28], fov: 62, floor: 0 },
   // L2-L4: baru masuk dari pintu tangga timur, memandang melintasi ruangan
   l2: { pos: [11, floorEyeY(1), -13.1], tgt: [-20, FH + 2, -26], fov: 62, floor: 1 },
   l3: { pos: [11, floorEyeY(2), -13.1], tgt: [-20, FH * 2 + 2, -26], fov: 62, floor: 2 },
@@ -2851,18 +2855,122 @@ function setInteriorFloor(f) {
   camera.updateProjectionMatrix();
 }
 const V3 = a => new THREE.Vector3(...a);
-// jalan melewati waypoint [{p,t},...] mengikuti kurva halus (tidak menembus dinding)
+// ---------- mesin POV presisi ----------
+// Jalur Catmull-Rom di-dedupe, lalu profil kecepatan trapesium per zona
+// (eksterior terbang halus, ruangan jalan, tangga lebih lambat, pintu pelan,
+// tikungan tajam melambat) dengan batas akselerasi: ease in/out hanya di
+// awal/akhir perjalanan + perubahan zona, bukan berhenti-jalan per segmen.
+// Pandangan memakai look-ahead di kurva + smoothing arah + cap kecepatan
+// sudut, jadi belokan diantisipasi halus tanpa snap look-at.
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function povSpeedLimit(p, extSpeed = 40) {
+  const inB = p.x > -33 && p.x < 25 && p.z > -35 && p.z < -4 && p.y < BH + 1;
+  if (!inB) return extSpeed;                                   // terbang eksterior
+  for (const d of animatedDoors)
+    if (p.distanceTo(d.center) < 7) return 5.2;          // pelan lewat pintu
+  return p.x > 15 ? 7.4 : 9.4;                           // tangga / ruangan
+}
+function buildPovAnim(keys, fov, onDone) {
+  const raw = keys.map(k => k.p);
+  const pts = [raw[0]];
+  for (let i = 1; i < raw.length - 1; i++)
+    if (raw[i].distanceTo(pts[pts.length - 1]) > 1.1) pts.push(raw[i]);
+  pts.push(raw[raw.length - 1]);
+  // Chaikin corner-cutting: sudut waypoint dibulatkan agar tangent tidak patah
+  let smoothPts = pts;
+  if (pts.length > 2) {
+    smoothPts = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      smoothPts.push(pts[i].clone().lerp(pts[i + 1], 0.22));
+      smoothPts.push(pts[i].clone().lerp(pts[i + 1], 0.78));
+    }
+    smoothPts.push(pts[pts.length - 1]);
+  }
+  const curve = smoothPts.length > 2
+    ? new THREE.CatmullRomCurve3(smoothPts, false, 'centripetal')
+    : new THREE.LineCurve3(smoothPts[0], smoothPts[1]);
+  curve.arcLengthDivisions = 2400;   // parameterisasi arc-length presisi
+  const len = curve.getLength();
+  const N = Math.max(60, Math.min(1400, Math.round(len * 6)));
+  const pos = [], lim = [];
+  for (let i = 0; i <= N; i++) {
+    const p = curve.getPointAt(i / N);
+    pos.push(p); lim.push(povSpeedLimit(p, THREE.MathUtils.clamp(len / 5.5, 38, 62)));
+  }
+  // tikungan tajam -> batas kecepatan turun (halus, bukan rem mendadak)
+  for (let i = 2; i < N - 1; i++) {
+    const a = pos[i].clone().sub(pos[i - 2]).normalize();
+    const b = pos[i + 2].clone().sub(pos[i]).normalize();
+    const ang = a.angleTo(b);
+    if (ang > 0.35) lim[i] *= Math.max(0.55, 1 - (ang - 0.35) * 0.6);
+  }
+  const ds = len / N;
+  const vel = new Array(N + 1).fill(0);
+  const accelAt = i => (lim[i] > 12 ? 36 : 11);
+  for (let i = 1; i <= N; i++)                            // maju: batas akselerasi
+    vel[i] = Math.min(lim[i], Math.sqrt(vel[i - 1] ** 2 + 2 * accelAt(i) * ds));
+  vel[N] = 0;
+  for (let i = N - 1; i >= 0; i--)                        // mundur: batas deselerasi
+    vel[i] = Math.min(vel[i], Math.sqrt(vel[i + 1] ** 2 + 2 * accelAt(i) * ds));
+  vel[0] = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    const src = [...vel];
+    for (let i = 1; i < N; i++)
+      vel[i] = Math.min(lim[i], (src[i - 1] + 2 * src[i] + src[i + 1]) / 4);
+  }
+  vel[0] = 0; vel[N] = 0;
+  const times = [0];
+  for (let i = 1; i <= N; i++) {
+    const v = Math.max(0.9, (vel[i] + vel[i - 1]) / 2);
+    times.push(times[i - 1] + ds / v);
+  }
+  const dur = Math.max(0.9, times[N]);
+  const destTgt = keys[keys.length - 1].t.clone();
+  const fromTgt = controls.target.clone();
+  const lookDir = destTgt.clone().sub(camera.position).normalize();
+  const curDir = fromTgt.clone().sub(camera.position).normalize();
+  function sample(time, outPos, outTgt) {
+    const tt = Math.min(time, dur);
+    let lo = 0, hi = N;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (times[mid] < tt) lo = mid + 1; else hi = mid; }
+    const i = Math.max(1, lo);
+    const span = times[i] - times[i - 1] || 1;
+    const k = Math.min(1, Math.max(0, (tt - times[i - 1]) / span));
+    const k2 = k * k, k3 = k2 * k;
+    const s = (2 * k3 - 3 * k2 + 1) * (i - 1) * ds
+      + (k3 - 2 * k2 + k) * span * vel[i - 1]
+      + (-2 * k3 + 3 * k2) * i * ds
+      + (k3 - k2) * span * vel[i];
+    curve.getPointAt(Math.min(1, s / len), outPos);
+    const v = vel[i - 1] + (vel[i] - vel[i - 1]) * k;
+    // head-bob sangat halus saat jalan di dalam gedung
+    const inB = outPos.x > -33 && outPos.x < 25 && outPos.z > -35 && outPos.z < -4;
+    if (!REDUCED_MOTION && inB && v > 0.6)
+      outPos.y += Math.sin(s * 2.05) * 0.04 * Math.min(1, v / 6);
+    // look-ahead: pandang titik di depan kurva, blend ke target akhir
+    const aheadS = Math.min(len, s + THREE.MathUtils.clamp(v * 1.6, 11, 46));
+    const ahead = curve.getPointAt(Math.min(1, aheadS / len));
+    ahead.y -= inB ? 0.35 : 0;
+    const endBlend = THREE.MathUtils.smoothstep(s / len, 0.82, 1);
+    ahead.lerp(destTgt, endBlend);
+    const startBlend = 1 - THREE.MathUtils.smoothstep(s / len, 0, 0.1);
+    ahead.lerp(fromTgt, startBlend * 0.85);
+    outTgt.copy(ahead);
+    return { s, v };
+  }
+  return { t: 0, dur, len, sample, fromF: camera.fov, toF: fov, onDone,
+           dir: curDir, destTgt };
+}
 function flyKeys(keys, fov = 46, instant = false, dur = 1.7, onDone = null) {
   if (instant) {
+    camAnim = null;
     const last = keys[keys.length - 1];
     camera.position.copy(last.p); controls.target.copy(last.t);
     camera.fov = fov; camera.updateProjectionMatrix(); controls.update();
     if (onDone) onDone();
     return;
   }
-  const posCurve = new THREE.CatmullRomCurve3(keys.map(k => k.p), false, 'centripetal');
-  const tgtCurve = new THREE.CatmullRomCurve3(keys.map(k => k.t), false, 'centripetal');
-  camAnim = { t: 0, dur, keys, posCurve, tgtCurve, fromF: camera.fov, toF: fov, onDone };
+  camAnim = buildPovAnim(keys, fov, onDone);
   window.__routeLog = [];
 }
 function flyTo(pos, tgt, fov = 46, instant = false) {
@@ -2980,7 +3088,15 @@ function routeDuration(pts) {
   return THREE.MathUtils.clamp(len / 8.5, 1.6, 15);
 }
 function setView(name, instant = false) {
-  const v = VIEWS[name]; if (!v || (camAnim && !instant)) return;
+  const v = VIEWS[name]; if (!v) return;
+  if (camAnim && !instant) {
+    // interrupt mulus: asal rute diturunkan dari posisi kamera saat ini
+    const p = camera.position;
+    currentFloor = insideRoom() ? Math.max(0, Math.min(3, Math.floor(p.y / FH)))
+      : (p.x > 14 && p.x < 25 && p.z > -35 && p.z < -4)
+        ? Math.max(0, Math.min(3, Math.round((p.y - EYE) / FH))) : null;
+    camAnim = null;
+  }
   if (instant) camAnim = null;   // teleport audit membatalkan animasi berjalan
   document.querySelectorAll('[data-view]').forEach(b =>
     b.classList.toggle('active', b.dataset.view === name));
@@ -3014,6 +3130,42 @@ window.__setView = setView;
 window.__cam = () => ({ pos: camera.position.toArray(), tgt: controls.target.toArray(), fov: camera.fov });
 window.__isFlying = () => camAnim !== null;
 window.__setAnimSpeed = s => { animSpeed = s; };
+window.__povMetrics = (fromName, toName) => {
+  const from = VIEWS[fromName], to = VIEWS[toName];
+  const savedPos = camera.position.clone(), savedTgt = controls.target.clone();
+  camera.position.copy(V3(from.pos)); controls.target.copy(V3(from.tgt));
+  const pts = buildRoute(from.floor !== undefined ? from.floor : null,
+    to.floor !== undefined ? to.floor : null, V3(from.pos), V3(to.pos));
+  const anim = buildPovAnim(pointsToKeys(pts, V3(to.tgt)), to.fov, null);
+  const dt = 1 / 60, N = Math.round(anim.dur / dt);
+  const pos = [], dirs = [];
+  const dir = V3(from.tgt).sub(V3(from.pos)).normalize();
+  for (let i = 0; i <= N; i++) {
+    const p = new THREE.Vector3(), g = new THREE.Vector3();
+    anim.sample(Math.min(anim.dur, i * dt), p, g);
+    const want = g.clone().sub(p).normalize();
+    const ang = dir.angleTo(want);
+    const step = Math.min(ang * (1 - Math.exp(-dt * 2.1)), THREE.MathUtils.degToRad(70) * dt);
+    if (ang > 1e-5) dir.lerp(want, Math.min(1, step / ang)).normalize();
+    pos.push(p); dirs.push(dir.clone());
+  }
+  const vel = [], acc = [], jerk = [], angV = [];
+  for (let i = 1; i < pos.length; i++) vel.push(pos[i].clone().sub(pos[i - 1]).divideScalar(dt));
+  for (let i = 1; i < vel.length; i++) acc.push(vel[i].clone().sub(vel[i - 1]).divideScalar(dt));
+  for (let i = 1; i < acc.length; i++) jerk.push(acc[i].clone().sub(acc[i - 1]).length() / dt);
+  for (let i = 1; i < dirs.length; i++) angV.push(dirs[i].angleTo(dirs[i - 1]) * 180 / Math.PI / dt);
+  const sp = vel.map(v => v.length());
+  const q = (a, f) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * f))];
+  const eyes = pos.filter(p => p.x > -32 && p.x < 24 && p.z > -34 && p.z < -6 && p.y < 28)
+    .map(p => ((p.y % FH) + FH) % FH);
+  camera.position.copy(savedPos); controls.target.copy(savedTgt);
+  return { dur: +anim.dur.toFixed(1), len: Math.round(anim.len),
+    speedP50: +q(sp, .5).toFixed(1), speedP95: +q(sp, .95).toFixed(1), speedMax: +Math.max(...sp).toFixed(1),
+    jerkP95: Math.round(q(jerk, .95)), jerkMax: Math.round(Math.max(...jerk)),
+    angP95: Math.round(q(angV, .95)), angMax: Math.round(Math.max(...angV)),
+    eyeMin: eyes.length ? +Math.min(...eyes).toFixed(2) : null,
+    eyeMax: eyes.length ? +Math.max(...eyes).toFixed(2) : null };
+};
 window.__planRoute = (fromName, toName) => {
   const from = VIEWS[fromName], to = VIEWS[toName];
   const pts = buildRoute(from.floor !== undefined ? from.floor : null,
@@ -3343,22 +3495,33 @@ function tick() {
   if (!frozen) { updateTraffic(dt); updateGarden(dt); updateOutdoor(dt); }
   updateTimeMode(Math.min(rawDt, 0.25));
   if (camAnim) {
-    // transisi kamera memakai waktu nyata agar tidak slow-motion di perangkat lambat
-    camAnim.t += Math.min(rawDt, 0.25) * animSpeed / camAnim.dur;
-    const t = Math.min(camAnim.t, 1);
-    const k = t * t * (3 - 2 * t);                    // ease halus di awal/akhir jalan
-    camAnim.posCurve.getPointAt(k, camera.position);
-    camAnim.tgtCurve.getPointAt(k, controls.target);
-    camera.fov = camAnim.fromF + (camAnim.toF - camAnim.fromF) * t;
+    camAnim.t += Math.min(rawDt, 0.1) * animSpeed;
+    const anim = camAnim;
+    const tgt = new THREE.Vector3();
+    anim.sample(Math.min(anim.t, anim.dur), camera.position, tgt);
+    // smoothing arah pandang + cap kecepatan sudut (anti snap)
+    const want = tgt.clone().sub(camera.position);
+    const dist = Math.max(4, want.length());
+    want.normalize();
+    const ang = anim.dir.angleTo(want);
+    const maxStep = THREE.MathUtils.degToRad(70) * Math.min(rawDt, 0.1) * animSpeed;
+    const k = 1 - Math.exp(-Math.min(rawDt, 0.1) * animSpeed * 2.1);
+    let step = Math.min(ang * k, maxStep);
+    if (ang > 1e-5) anim.dir.lerp(want, Math.min(1, step / ang)).normalize();
+    controls.target.copy(camera.position).addScaledVector(anim.dir, dist);
+    const ft = Math.min(1, anim.t / anim.dur);
+    const fe = ft * ft * (3 - 2 * ft);                    // FOV gradual terease
+    camera.fov = anim.fromF + (anim.toF - anim.fromF) * fe;
     camera.updateProjectionMatrix();
     if (window.__routeLog) window.__routeLog.push(
       camera.position.toArray().map(n => Math.round(n * 10) / 10));
-    // fasad lantai yang dimasuki dibuka; di tangga/eksterior semua fasad utuh
     const roomFloor = insideRoom()
       ? Math.max(0, Math.min(3, Math.floor(camera.position.y / FH))) : null;
     if (roomFloor !== interiorFloor) setInteriorFloor(roomFloor);
-    if (camAnim.t >= 1) {
-      const done = camAnim.onDone; camAnim = null;
+    if (anim.t >= anim.dur) {
+      anim.sample(anim.dur, camera.position, new THREE.Vector3());
+      controls.target.copy(anim.destTgt);
+      const done = anim.onDone; camAnim = null;
       if (done) done();
     }
   }
@@ -3369,8 +3532,8 @@ function tick() {
       const o = agentState[a.key].out;
       return o && o.state !== 'desk' && o.rig.position.distanceTo(door.center) < 8;
     });
-    const near = camera.position.distanceTo(door.center) < 8.5 || agentNear;
-    door.amount += ((near ? 1 : 0) - door.amount) * Math.min(1, rawDt * 3.2);
+    const near = camera.position.distanceTo(door.center) < 14 || agentNear;
+    door.amount += ((near ? 1 : 0) - door.amount) * Math.min(1, rawDt * 4.6);
     const k = door.amount * door.amount * (3 - 2 * door.amount);
     for (const leaf of door.leaves)
       leaf.m.position[leaf.axis] = leaf.closed + (leaf.open - leaf.closed) * k;
