@@ -189,8 +189,8 @@ scene.add(office);
 const BW = 48, BD = 28, FH = 7.0, FLOORS = 4, BH = FH * FLOORS;
 
 // badan: keempat lantai berongga (interior nyata L1-L4, gedung tetap utuh)
-// dinding timur tiap lantai punya bukaan pintu tangga (z 5.4..8.4, tinggi 4.6)
-// menuju menara tangga kaca di sisi timur; furnitur tidak boleh menghalanginya
+// dinding timur tiap lantai punya bukaan pintu lift (z 5.4..8.4, tinggi 4.6)
+// menuju lift kaca di sisi timur; furnitur tidak boleh menghalanginya
 const wallMat = M(0xe9e0cd, { roughness: 0.92 });
 const STAIR_DOOR_Z = 6.9;
 for (let f = 0; f < FLOORS; f++) {
@@ -199,7 +199,7 @@ for (let f = 0; f < FLOORS; f++) {
   box(0.6, FH, BD, wallMat, -(BW / 2 - 0.3), y0 + FH / 2, 0, office);               // dinding barat
   box(0.6, FH, 19.4, wallMat, BW / 2 - 0.3, y0 + FH / 2, -4.3, office);             // timur: segmen belakang pintu
   box(0.6, FH, 5.6, wallMat, BW / 2 - 0.3, y0 + FH / 2, 11.2, office);              // timur: segmen depan pintu
-  box(0.6, FH - 4.6, 3.0, wallMat, BW / 2 - 0.3, y0 + 4.6 + (FH - 4.6) / 2, STAIR_DOOR_Z, office); // lintel pintu tangga
+  box(0.6, FH - 4.6, 3.0, wallMat, BW / 2 - 0.3, y0 + 4.6 + (FH - 4.6) / 2, STAIR_DOOR_Z, office); // lintel pintu lift
   box(BW, 0.55, 0.6, wallMat, 0, y0 + FH - 0.27, BD / 2 - 0.3, office);             // balok atas fasad
   box(BW, 0.5, 0.6, wallMat, 0, y0 + 0.25, BD / 2 - 0.3, office);                   // ambang bawah fasad
   if (f > 0) box(BW - 1.2, 0.36, BD - 1.2, M(0xcbb691, { roughness: 0.9 }), 0, y0 - 0.18, 0, office); // slab lantai
@@ -212,7 +212,7 @@ for (const sx of [-1, 1]) box(1.2, 1.1, BD + 1.6, M(0x9a8b72), sx * (BW / 2 + 0.
 const frontGroups = [];
 for (let f = 0; f < FLOORS; f++) { const g = new THREE.Group(); office.add(g); frontGroups.push(g); }
 const frontL1 = frontGroups[0];
-// pintu geser otomatis (utama + tangga tiap lantai): dianimasikan di tick()
+// pintu geser otomatis utama (lift diatur mesin journey): dianimasikan di tick()
 const animatedDoors = [];
 // pita lantai: hanya strip keliling tepi (bukan slab solid, agar plafon L1 terlihat dari dalam)
 for (let f = 1; f < FLOORS; f++) {
@@ -414,7 +414,7 @@ pathSeg(-12, 44, -34, 34, 3.2); pathSeg(-34, 34, -48, 24, 3.2);
 
 // petak rumput bervariasi agar bidang hijau tidak flat
 for (let i = 0; i < 26; i++) {
-  const gx = -78 + rnd() * 156, gz = -52 + rnd() * 104;
+  const gx = -78 + rnd() * 156, gz = -84 + rnd() * 136;
   if (Math.abs(gx + 8) < 34 && gz > -8 && gz < 28) continue;      // plaza
   if (gx > 26 && gx < 74 && gz > -26 && gz < 34) continue;        // futsal + parkir
   const patch = new THREE.Mesh(new THREE.CircleGeometry(4 + rnd() * 7, 20),
@@ -537,7 +537,11 @@ for (const [lx, lz] of [[-21, -14.5], [21, -14.5], [-21, 14.5], [21, 14.5]]) {
 }
 
 // ---------- jalan melingkar dua lajur ----------
-const ROAD = { hx: 84, hz: 64, r: 30, w: 11.5 };
+// asimetris: sisi depan tetap z=64, sisi belakang digeser ke pinggir pulau
+// z=-92 (tepi rumput -105) agar area/taman belakang jauh lebih lebar
+const ROAD = { hx: 84, hz: 78, cz: -14, r: 30, w: 11.5 };
+const ROAD_FRONT = ROAD.cz + ROAD.hz;   // 64
+const ROAD_BACK = ROAD.cz - ROAD.hz;    // -92
 function roundedRectShape(hx, hz, r) {
   const s = new THREE.Shape();
   s.moveTo(-hx + r, -hz);
@@ -551,7 +555,7 @@ function ring(hx, hz, r, inset, mat, y) {
   const shape = roundedRectShape(hx, hz, r);
   shape.holes.push(roundedRectShape(hx - inset, hz - inset, Math.max(r - inset, 2)));
   const m = new THREE.Mesh(new THREE.ShapeGeometry(shape, 24), mat);
-  m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true;
+  m.rotation.x = -Math.PI / 2; m.position.set(0, y, ROAD.cz); m.receiveShadow = true;
   scene.add(m); return m;
 }
 ring(ROAD.hx + ROAD.w / 2 + 1.8, ROAD.hz + ROAD.w / 2 + 1.8, ROAD.r + ROAD.w / 2 + 1.8, ROAD.w + 3.6, M(0xcfc4ab, { roughness: 1 }), 0.04); // trotoar
@@ -564,15 +568,16 @@ const SEG = [];
 {
   const { hx, hz, r } = ROAD;
   const sx = 2 * (hx - r), sz = 2 * (hz - r), arc = Math.PI * r / 2;
+  const cz = ROAD.cz;
   SEG.push(
-    { t: 'line', len: sx, from: [-(hx - r), hz], dir: [1, 0] },                       // depan →
-    { t: 'arc', len: arc, c: [hx - r, hz - r], a0: Math.PI / 2, dir: -1 },            // pojok tenggara
-    { t: 'line', len: sz, from: [hx, hz - r], dir: [0, -1] },                        // timur ↑
-    { t: 'arc', len: arc, c: [hx - r, -(hz - r)], a0: 0, dir: -1 },
-    { t: 'line', len: sx, from: [hx - r, -hz], dir: [-1, 0] },                       // belakang ←
-    { t: 'arc', len: arc, c: [-(hx - r), -(hz - r)], a0: -Math.PI / 2, dir: -1 },
-    { t: 'line', len: sz, from: [-hx, -(hz - r)], dir: [0, 1] },                     // barat ↓
-    { t: 'arc', len: arc, c: [-(hx - r), hz - r], a0: Math.PI, dir: -1 },
+    { t: 'line', len: sx, from: [-(hx - r), cz + hz], dir: [1, 0] },                 // depan →
+    { t: 'arc', len: arc, c: [hx - r, cz + hz - r], a0: Math.PI / 2, dir: -1 },       // pojok tenggara
+    { t: 'line', len: sz, from: [hx, cz + hz - r], dir: [0, -1] },                   // timur ↑
+    { t: 'arc', len: arc, c: [hx - r, cz - (hz - r)], a0: 0, dir: -1 },
+    { t: 'line', len: sx, from: [hx - r, cz - hz], dir: [-1, 0] },                   // belakang ← (pinggir)
+    { t: 'arc', len: arc, c: [-(hx - r), cz - (hz - r)], a0: -Math.PI / 2, dir: -1 },
+    { t: 'line', len: sz, from: [-hx, cz - (hz - r)], dir: [0, 1] },                 // barat ↓
+    { t: 'arc', len: arc, c: [-(hx - r), cz + hz - r], a0: Math.PI, dir: -1 },
   );
 }
 const ROAD_LEN = SEG.reduce((a, s) => a + s.len, 0);
@@ -602,7 +607,7 @@ for (let s = 0; s < ROAD_LEN; s += 7) {
 }
 // zebra cross depan gerbang
 for (let i = 0; i < 6; i++) {
-  const z = ROAD.hz - 4.6 + i * 1.85;
+  const z = ROAD_FRONT - 4.6 + i * 1.85;
   box(5.6, 0.05, 1.05, M(0xf5f2e8), -8, 0.13, z).castShadow = false;
 }
 
@@ -705,6 +710,7 @@ function doorAmountAt(dwell) {
 function updateTraffic(dt, place = true) {
   simTime += dt;
   for (const v of traffic) {
+    if (v.parkPhase) continue;              // sedang di driveway/petak parkir
     if (v.state === 'dwell') {
       v.speed = 0;
       v.dwell += dt;
@@ -741,16 +747,27 @@ function updateTraffic(dt, place = true) {
       if (d < 55) desired = Math.min(desired,
         d < 0.25 ? 0 : Math.sqrt(2 * 2.6 * d) + 0.2);
     }
+    // mobil tujuan parkir: melambat menuju titik belok, berhenti bila
+    // lajur dalam belum aman diseberangi (kendaraan belakang ikut antri)
+    if (v.parkIntent) {
+      const dTurn = distAhead(v.p, PARK_S - 16);
+      if (dTurn < 75) {
+        const cap = parkClearToCross()
+          ? Math.sqrt(2 * 2.2 * Math.max(0, dTurn - 6)) + 3.2
+          : (dTurn < 0.4 ? 0 : Math.sqrt(2 * 2.6 * dTurn) + 0.2);
+        desired = Math.min(desired, cap);
+      }
+    }
     // kendaraan di belakang mengantri: jaga jarak ke kendaraan terdepan searah
     let leader = null, leaderGap = Infinity;
     for (const o of traffic) {
-      if (o === v || o.dir !== v.dir) continue;
+      if (o === v || o.dir !== v.dir || o.parkPhase) continue;
       const gap = distAhead(v.p, o.p) - (v.len + o.len) / 2;
       if (gap > -1 && gap < leaderGap) { leaderGap = gap; leader = o; }
     }
     if (leader && leaderGap < 32)
       desired = Math.min(desired,
-        leader.speed + Math.sqrt(2 * 3.2 * Math.max(0, leaderGap - 5)));
+        leader.speed + Math.sqrt(2 * 2.6 * Math.max(0, leaderGap - 7)));
     // akselerasi/rem terbatas agar gerak halus
     v.speed += THREE.MathUtils.clamp(desired - v.speed, -4.8 * dt, 2.1 * dt);
     if (v.speed < 0) v.speed = 0;
@@ -758,10 +775,12 @@ function updateTraffic(dt, place = true) {
     v.lastGap = leader ? leaderGap : null;
   }
   updatePassengers(dt);
+  updateParking(dt);
   if (place) placeTraffic(dt);
 }
 function placeTraffic(dt = 0) {
   for (const v of traffic) {
+    if (v.parkPhase) continue;              // posisi diatur mesin parkir
     const p = roadPoint(v.dir * v.p);
     const nx = -p.tz, nz = p.tx; // normal kiri arah garis tengah
     v.obj.position.set(p.x + nx * v.lane, 0.1, p.z + nz * v.lane);
@@ -807,8 +826,9 @@ window.__trafficAudit = () => ({
 // Bus 2 arah: arah dir=+1 (lajur luar) berhenti di halte 1, dir=-1 (lajur
 // dalam) berhenti di halte 2; pintu bus selalu di sisi trotoar halte-nya.
 const HALTES = [
-  { name: 'HALTE GERBANG UTAMA', cx: -16, cz: ROAD.hz, dir: 1, stopS: 38 },
-  { name: 'HALTE TAMAN BELAKANG', cx: -4, cz: -ROAD.hz, dir: -1, stopS: 328.25 },
+  { name: 'HALTE GERBANG UTAMA', cx: -16, cz: ROAD_FRONT, dir: 1, stopS: 38 },
+  // stopS: depan 108 + arc + timur 96 + arc + (54-(-4)) di segmen belakang
+  { name: 'HALTE TAMAN BELAKANG', cx: -4, cz: ROAD_BACK, dir: -1, stopS: 356.25 },
 ];
 for (const h of HALTES) {
   h.stopP = ((h.dir * h.stopS) % ROAD_LEN + ROAD_LEN) % ROAD_LEN; // koordinat perjalanan bus
@@ -912,7 +932,7 @@ for (const h of HALTES) {
   }
 }
 // jalur pejalan kaki halte belakang -> taman/area kantor (sisi utara gedung)
-pathSeg(-4, -46, -4, -54, 3.2);
+pathSeg(-4, -74, -4, -82, 3.2);
 
 // ---------- penumpang naik/turun + antrian terisi lagi ----------
 // Saat bus berhenti: 2 penumpang turun lewat pintu belakang, 2 antrian naik
@@ -1065,11 +1085,8 @@ function updatePassengers(dt) {
       const car = vehicle({ len: 5.4, wid: 2.45, hgt: 1.3, color: parkedCols[i] });
       car.position.set(px, 0.2, pz); car.rotation.y = ry;
     });
-  // barrier tertutup di pintu parkir barat + pos kecil
-  box(1.1, 1.5, 1.1, M(0xe9e0cd), 33.2, 0.75, 25);
-  const arm = box(0.28, 0.28, 7.6, M(0xd8d3c4, { roughness: 0.6 }), 33.2, 1.55, 25);
-  for (let i = 0; i < 4; i++) box(0.34, 0.34, 0.95, M(0xc0452f), 33.2, 1.55, 22.2 + i * 1.9);
-  arm.castShadow = true;
+  // sisi barat ditutup tanaman: satu-satunya akses kendaraan dari jalan timur
+  box(1.4, 0.8, 8, M(0x477f43, { roughness: 1, flatShading: true }), 33.4, 0.4, 25);
   // rak sepeda di dekat parkir
   for (let i = 0; i < 4; i++) {
     const rack = cyl(0.07, 0.07, 1.5, fenceMat, 36 + i * 1.6, 0.75, 35.5);
@@ -1077,6 +1094,147 @@ function updatePassengers(dt) {
   }
   box(6.4, 0.14, 0.14, fenceMat, 38.4, 1.5, 35.5);
 }
+
+// ---------- jalan akses parkiran + palang merah-putih ----------
+// Driveway dari jalan lingkar sisi timur (x=84) ke parkir (x 70..92, z=25).
+// Satu mobil ring sesekali berbelok masuk, parkir, lalu keluar dan bergabung
+// lagi ke ring (jumlah kendaraan di jalan tetap 4 mobil + 4 bus). Plaza
+// tetap pejalan kaki; tidak ada rute kendaraan lewat yard/plaza.
+const PARK_S = 108 + Math.PI * 30 / 2 + 9;   // titik belok di segmen timur (z=25)
+const PARK_SLOT = { x: 55.9, z: 28.6 };
+let parkBarrier, parkBarrierAmount = 0;
+{
+  const drive = box(24, 0.18, 8.4, M(0x43484f, { roughness: 0.96 }), 80, 0.09, 25);
+  drive.castShadow = false;
+  for (const sz of [-1, 1])
+    box(24, 0.2, 0.45, M(0xcfc4ab, { roughness: 1 }), 80, 0.1, 25 + sz * 4.35).castShadow = false;
+  for (let x = 71; x <= 89; x += 4.5)
+    box(2.4, 0.05, 0.4, dashMat, x, 0.2, 25).castShadow = false;
+  // pos palang + lengan merah-putih berporos di tepi selatan driveway
+  box(1.15, 1.6, 1.15, M(0xe9e0cd), 71, 0.8, 20.6);
+  box(1.3, 0.3, 1.3, M(0xc0452f), 71, 1.75, 20.6);
+  parkBarrier = new THREE.Group();
+  parkBarrier.position.set(71, 1.62, 20.9); scene.add(parkBarrier);
+  const armMat = M(0xf2ede0, { roughness: 0.55 });
+  box(0.3, 0.3, 8.2, armMat, 0, 0, 4.1, parkBarrier);
+  for (let i = 0; i < 4; i++)
+    box(0.36, 0.36, 1.05, M(0xc0452f, { roughness: 0.55 }), 0, 0, 1.15 + i * 2.05, parkBarrier);
+  box(0.5, 0.7, 0.9, mullMat, 0, -0.1, -0.75, parkBarrier);   // pemberat
+  const lampB = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10),
+    M(0xff8a5e, { emissive: 0xff6a2e, emissiveIntensity: 1.4 }));
+  lampB.position.set(71, 2.25, 20.6); scene.add(lampB);
+  // sign PARKIR menghadap jalan timur
+  const pSign = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.7, 6.4),
+    [new THREE.MeshStandardMaterial({
+       map: signTexture('PARKIR →', { w: 1200, h: 300, font: 150, bg: '#1d4a44', spacing: 8 }),
+       roughness: 0.5 }),
+     mullMat, mullMat, mullMat, mullMat, mullMat]);
+  pSign.position.set(90.5, 4.6, 19.2); pSign.castShadow = true; scene.add(pSign);
+  for (const dz of [-2.4, 2.4]) cyl(0.12, 0.12, 3.9, mullMat, 90.5, 1.95, 19.2 + dz);
+}
+// mesin keadaan mobil parkir: ring -> belok masuk -> parkir -> keluar -> ring
+const parkState = { nextAt: 30, car: null, phase: 'idle', t: 0, curve: null, dur: 0, dwell: 0 };
+function parkCurve(pts) {
+  const c = new THREE.CatmullRomCurve3(
+    pts.map(([x, z]) => new THREE.Vector3(x, 0.2, z)), false, 'centripetal');
+  c.arcLengthDivisions = 400;
+  return c;
+}
+const PARK_IN_PTS = [[86.85, 41], [86.6, 33], [83, 27.2], [77, 25], [70, 25],
+                     [63, 25], [57.6, 25.6], [PARK_SLOT.x, PARK_SLOT.z]];
+const PARK_OUT_PTS = [[PARK_SLOT.x, PARK_SLOT.z], [56.4, 25.2], [63, 25], [70, 25],
+                      [77, 25], [83, 26.8], [86.6, 19], [86.85, 9]];
+function parkClearToCross() {
+  // tidak ada kendaraan lajur dalam (dir -1) yang akan melintasi titik belok
+  const revP = ROAD_LEN - PARK_S;
+  return !traffic.some(o => o.dir < 0 && !o.parkPhase &&
+    (distAhead(o.p, revP) < 48 || distAhead(revP, o.p) < 22));
+}
+function parkClearToMerge() {
+  return parkClearToCross() && !traffic.some(o => o.dir > 0 && o !== parkState.car &&
+    !o.parkPhase && (distAhead(o.p, PARK_S + 16) < 42 || distAhead(PARK_S + 16, o.p) < 36));
+}
+function updateParking(dt) {
+  const ps = parkState;
+  // palang membuka saat mobil parkir mendekat dari sisi mana pun
+  let wantOpen = 0;
+  if (ps.car && (ps.phase === 'in' || ps.phase === 'out')) {
+    const d = Math.abs(ps.car.obj.position.x - 71);
+    if (d < 13) wantOpen = 1;
+  }
+  const prev = parkBarrierAmount;
+  parkBarrierAmount += THREE.MathUtils.clamp(wantOpen - parkBarrierAmount, -dt * 0.55, dt * 0.55);
+  if (prev < 0.95 && parkBarrierAmount >= 0.95) logEvent('barrier-open', {});
+  if (prev > 0.05 && parkBarrierAmount <= 0.05 && ps.phase !== 'idle')
+    logEvent('barrier-closed', {});
+  const lift = parkBarrierAmount * parkBarrierAmount * (3 - 2 * parkBarrierAmount);
+  parkBarrier.rotation.x = -lift * 1.42;      // lengan terangkat ~81°
+  if (ps.phase === 'idle') {
+    if (simTime < ps.nextAt) return;
+    // pilih mobil dir+1 terdekat di belakang titik belok (bukan bus)
+    let best = null, bestD = Infinity;
+    for (const v of traffic) {
+      if (v.isBus || v.dir < 0 || v.parkPhase) continue;
+      const d = distAhead(v.p, PARK_S - 16);
+      if (d > 55 && d < bestD) { bestD = d; best = v; }
+    }
+    if (best) { ps.car = best; best.parkIntent = true; ps.phase = 'approach'; }
+    return;
+  }
+  const v = ps.car;
+  if (ps.phase === 'approach') {
+    // updateTraffic mengerem mobil ini sebelum titik belok bila belum aman;
+    // di sini mulai belok begitu sampai titik awal kurva dan jalur aman
+    if (distAhead(v.p, PARK_S - 16) > ROAD_LEN - 1.2 || distAhead(v.p, PARK_S - 16) < 0.6) {
+      if (!parkClearToCross()) return;        // tunggu di ring, kendaraan lain antri
+      v.parkPhase = 'in'; ps.phase = 'in'; ps.t = 0;
+      ps.curve = parkCurve(PARK_IN_PTS);
+      ps.dur = ps.curve.getLength() / 5.6;
+      logEvent('park-enter-start', { car: v.id });
+    }
+    return;
+  }
+  if (ps.phase === 'in' || ps.phase === 'out') {
+    ps.t += dt;
+    const u = Math.min(1, ps.t / ps.dur);
+    const e = u * u * u * (u * (u * 6 - 15) + 10);       // smootherstep
+    const pos = ps.curve.getPointAt(e);
+    const tan = ps.curve.getTangentAt(Math.min(0.999, e));
+    v.obj.position.copy(pos);
+    v.obj.rotation.y = -Math.atan2(tan.z, tan.x);
+    v.speed = ps.curve.getLength() / ps.dur * 1.6 * Math.sin(Math.PI * Math.min(1, u)) + 0.4;
+    for (const w of v.obj.userData.wheels) w.rotation.y += v.speed * dt / 0.55;
+    if (u >= 1) {
+      if (ps.phase === 'in') {
+        ps.phase = 'parked'; ps.dwell = 0; v.speed = 0;
+        v.obj.rotation.y = -Math.PI / 2;
+        logEvent('park-parked', { car: v.id, slot: [PARK_SLOT.x, PARK_SLOT.z] });
+      } else {
+        // bergabung lagi ke ring di segmen timur, lajur luar
+        v.parkPhase = null; v.parkIntent = false;
+        v.p = PARK_S + 16; v.speed = 6.5; v.state = 'cruise';
+        ps.car = null; ps.phase = 'idle'; ps.nextAt = simTime + 95;
+        logEvent('park-exit-done', { car: v.id });
+      }
+    }
+    return;
+  }
+  if (ps.phase === 'parked') {
+    ps.dwell += dt;
+    if (ps.dwell > 42 && parkClearToMerge()) {
+      ps.phase = 'out'; ps.t = 0;
+      ps.curve = parkCurve(PARK_OUT_PTS);
+      ps.dur = ps.curve.getLength() / 5.6;
+      logEvent('park-exit-start', { car: v.id });
+    }
+  }
+}
+window.__parkingAudit = () => ({
+  phase: parkState.phase, car: parkState.car ? parkState.car.id : null,
+  barrier: Math.round(parkBarrierAmount * 100) / 100,
+  carPos: parkState.car ? parkState.car.obj.position.toArray().map(n => Math.round(n * 10) / 10) : null,
+  events: simEvents.filter(e => e.type.startsWith('park') || e.type.startsWith('barrier')),
+});
 
 // ---------- pohon & lampu taman ----------
 const trunkMat = M(0x6e4f33, { roughness: 1 });
@@ -1101,7 +1259,7 @@ function tree(x, z, s = 1) {
   g.position.set(x, 0, z); g.scale.setScalar(s); scene.add(g);
 }
 [[-42, -38, 1.2], [26, -42, 1.1], [38, 22, 1.0], [-44, 30, 1.15], [-72, -22, 1.25],
- [72, 34, 1.05], [-70, 38, 1.0], [24, 38, 0.95], [-38, -8, 0.9], [30, -20, 0.9],
+ [75, 41, 1.05], [-70, 38, 1.0], [24, 38, 0.95], [-38, -8, 0.9], [30, -20, 0.9],
  [-58, -42, 1.15], [64, -38, 1.1], [-16, 46, 0.9], [2, 46, 0.9], [-84, 8, 1.1], [86, 4, 1.0],
  [-30, 44, 1.0], [16, 48, 0.95], [-62, 44, 1.1], [74, 44, 1.0], [-76, -34, 1.15], [80, -30, 1.05]
 ].forEach(([x, z, s]) => tree(x, z, s));
@@ -1117,9 +1275,9 @@ function lamp(x, z) {
  [-44, 21], [25, 8], [24, 34], [-24, 38], [44, 36], [68, 36]].forEach(([x, z]) => lamp(x, z));
 
 // ---------- taman belakang: kolam refleksi, air mancur, gazebo ----------
-// Strip kosong di dalam jalan lingkar, belakang gedung (dinding belakang
-// z=-34, trotoar jalan belakang z≈-56). Koridor penumpang halte belakang
-// x -6..5 / z -46..-54 dibiarkan bebas; kendaraan tetap hanya di jalan.
+// Area belakang lebar di dalam jalan lingkar (dinding belakang gedung
+// z=-34, trotoar jalan belakang z≈-84). Koridor penumpang halte belakang
+// x -6..5 / z -74..-84 dibiarkan bebas; kendaraan tetap hanya di jalan.
 const gardenAnim = { droplets: [], ripples: [], t: 0 };
 const stoneMat = M(0xcfc4ab, { roughness: 0.95 });
 const stoneDarkMat = M(0xa89a7c, { roughness: 0.95 });
@@ -1153,7 +1311,7 @@ function stringLights(parent, a, b, sag = 1.1, bulbs = 9) {
 }
 
 // kolam refleksi persegi panjang di barat-tengah taman
-const POOL = { x: -34, z: -45, w: 34, d: 13 };
+const POOL = { x: -36, z: -60, w: 46, d: 24 };   // kolam diperbesar proporsional
 {
   const rim = box(POOL.w + 2.4, 0.62, POOL.d + 2.4, stoneMat, POOL.x, 0.31, POOL.z);
   rim.castShadow = false;
@@ -1177,7 +1335,7 @@ const POOL = { x: -34, z: -45, w: 34, d: 13 };
     const streak = new THREE.Mesh(new THREE.PlaneGeometry(3.5 + rnd() * 5, 0.5),
       new THREE.MeshBasicMaterial({ color: 0xeaf7fb, transparent: true, opacity: 0.35, depthWrite: false }));
     streak.rotation.x = -Math.PI / 2;
-    streak.position.set(POOL.x - 13 + rnd() * 26, 0.72, POOL.z - 4.5 + rnd() * 9);
+    streak.position.set(POOL.x - 19 + rnd() * 38, 0.72, POOL.z - 9 + rnd() * 18);
     scene.add(streak);
   }
   // air mancur tengah: pedestal + mangkuk + pancaran tetesan animasi
@@ -1225,7 +1383,7 @@ function updateGarden(dt) {
 updateGarden(0);
 
 // gazebo segi delapan di timur kolam, dekat koridor halte tapi tidak menghalangi
-const GAZEBO = { x: 12, z: -47 };
+const GAZEBO = { x: 14, z: -62 };
 {
   const g = new THREE.Group(); g.position.set(GAZEBO.x, 0, GAZEBO.z); scene.add(g);
   cyl(6.3, 6.6, 0.5, stoneMat, 0, 0.25, 0, g, 8).castShadow = false;
@@ -1269,20 +1427,22 @@ function gardenBench(x, z, ry) {
   for (const dx of [-1.7, 1.7]) box(0.28, 0.72, 0.95, mullMat, dx, 0.36, 0, bench);
   scene.add(bench);
 }
-gardenBench(-44, -36.2, Math.PI); gardenBench(-34, -36.2, Math.PI); gardenBench(-24, -36.2, Math.PI);
-gardenBench(-44, -53.8, 0); gardenBench(-24, -53.8, 0);
-gardenBench(-13.5, -45, Math.PI / 2); gardenBench(21.5, -40.5, -Math.PI / 2);
-[[-56, -40, 1.45], [-56, -50, 1.3], [20, -52.5, 1.35], [7.5, -39.5, 1.1],
- [-14, -53, 1.2], [62, -52, 1.4], [-64, -45, 1.25]].forEach(([x, z, s]) => tree(x, z, s));
-[[-52, -37.5], [-16, -37.5], [4, -37.5], [22, -37.5], [-52, -53.5], [-16, -53.5],
- [22, -53.5], [5.5, -47], [18.5, -47]].forEach(([x, z]) => lamp(x, z));
-[[-49, -36.4], [-19, -36.4], [-49, -53.6], [2, -40.5], [19, -52.8], [-60, -45]]
-  .forEach(([x, z]) => shrub(x, z, 1.05));
+gardenBench(-48, -45.8, Math.PI); gardenBench(-36, -45.8, Math.PI); gardenBench(-24, -45.8, Math.PI);
+gardenBench(-48, -74.2, 0); gardenBench(-36, -74.2, 0); gardenBench(-24, -74.2, 0);
+gardenBench(-11.2, -60, Math.PI / 2); gardenBench(24.5, -50, -Math.PI / 2);
+gardenBench(38, -70, Math.PI); gardenBench(-64, -60, Math.PI / 2);
+[[-64, -44, 1.5], [-64, -72, 1.4], [24, -72, 1.45], [4, -44, 1.15],
+ [-8, -76, 1.3], [70, -74, 1.45], [-72, -58, 1.35], [36, -42, 1.2],
+ [-58, -80, 1.25], [30, -80, 1.2]].forEach(([x, z, s]) => tree(x, z, s));
+[[-52, -37.5], [-16, -37.5], [4, -37.5], [22, -37.5], [-52, -81.5], [-16, -81.5],
+ [22, -81.5], [6.5, -62], [21.5, -62], [-36, -44], [44, -60]].forEach(([x, z]) => lamp(x, z));
+[[-49, -43.5], [-19, -43.5], [-49, -76.5], [2, -48], [24, -70], [-66, -60],
+ [-24, -76.5], [40, -48]].forEach(([x, z]) => shrub(x, z, 1.1));
 
 // ---------- amphitheater outdoor kecil (sisi timur taman) ----------
 // Panggung di timur menghadap barat ke kursi melengkung; tidak menghalangi
-// jalan/halte/pintu tangga (menara tangga di z -27..-13, jauh di utara).
-const AMPHI = { x: 54, z: -45 };
+// jalan/halte/pintu lift (shaft lift di sisi timur gedung).
+const AMPHI = { x: 58, z: -60 };
 {
   const g = new THREE.Group(); g.position.set(AMPHI.x, 0, AMPHI.z); scene.add(g);
   // panggung + layar backdrop + speaker
@@ -1335,14 +1495,17 @@ const AMPHI = { x: 54, z: -45 };
 }
 
 // ---------- jalur taman: plaza/gedung -> taman -> halte belakang ----------
-pathSeg(-56, -37.5, 34, -37.5, 3.6);        // promenade selatan taman (belakang gedung)
-pathSeg(-56, -53.5, 34, -53.5, 3.2);        // jalur utara di depan halte belakang
+pathSeg(-64, -37.5, 40, -37.5, 3.6);        // promenade selatan taman (belakang gedung)
+pathSeg(-64, -81.5, 40, -81.5, 3.2);        // jalur utara di depan halte belakang
+pathSeg(-64, -60, -61.5, -60, 3.0);         // promenade barat kolam
 pathSeg(-37, 10, -37, -37.5, 3.4);          // plaza barat -> taman (mengelilingi gedung)
 pathSeg(26.5, 4, 26.5, -37.5, 3.4);         // sisi timur gedung/futsal -> taman
-pathSeg(-4, -37.5, -4, -46.2, 3.2);         // taman -> halte belakang (sambung jalur lama)
-pathSeg(33, -37.5, 33, -45, 3.2);           // promenade -> pintu amphitheater
-pathSeg(12, -37.5, 12, -41.5, 3.0);         // promenade -> gazebo
-pathSeg(-34, -37.5, -34, -38.6, 3.0);       // promenade -> tepi kolam
+pathSeg(3.2, -37.5, 3.2, -79.5, 3.2);       // taman -> koridor halte belakang
+pathSeg(-4, -60, -4, -81.5, 3.0);           // kolam timur -> halte belakang
+pathSeg(37, -37.5, 37, -60, 3.2);           // promenade -> pintu amphitheater
+pathSeg(14, -37.5, 14, -55.5, 3.0);         // promenade -> gazebo
+pathSeg(-36, -37.5, -36, -47.4, 3.0);       // promenade -> tepi kolam
+pathSeg(-36, -72.6, -36, -81.5, 3.0);       // kolam -> jalur utara
 // papan petunjuk arah di persimpangan taman
 function directionSign(x, z, ry, lines) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
@@ -2115,16 +2278,16 @@ function exteriorRoute(activity, slotIdx = 0) {
         ? [...base, P(42, 0.24, -8, 'futsal', Math.PI / 2)]
         : [...base, P(50, 0.24, -2.5), P(58, 0.24, -8, 'futsal', -Math.PI / 2)];
     }
-    case 'gazebo': return [...east, P(12, 0.18, -36.8), P(5, 0.05, -38.5),
-      P(4.2, 0.05, -44), P(6.8, 0.69, -47), P(10.5, 0.69, -48.8), P(12, 0.69, -49.8),
-      P(12, -0.15, -51.35, 'sit', 0)];                      // bangku utara gazebo, menghadap tengah
-    case 'garden': return [...east, P(-11, 0.18, -36.8), P(-11, 0.05, -41.5),
-      P(-14.9, 0.05, -43), P(-14.9, 0.05, -45),
-      P(-13.5, -0.76, -45, 'sit', -Math.PI / 2)];           // bangku taman menghadap kolam
-    case 'amphi': return [...east, P(33, 0.18, -37.5), P(32.8, 0.05, -45),
-      P(34, 2.41, -45), P(36.5, 1.79, -45), P(39.5, 1.17, -45),
-      P(42.5, 0.55, -45), P(45.1, 0.55, -44.4),
-      P(43.55, -0.29, -43.98, 'sit', 1.67)];                // kursi baris depan, menghadap panggung
+    case 'gazebo': return [...east, P(14, 0.18, -36.8), P(14, 0.05, -52),
+      P(7, 0.05, -57), P(8.8, 0.69, -62), P(12.5, 0.69, -63.8), P(14, 0.69, -64.8),
+      P(14, -0.15, -66.35, 'sit', 0)];                      // bangku utara gazebo, menghadap tengah
+    case 'garden': return [...east, P(-4, 0.18, -36.8), P(-4, 0.05, -54),
+      P(-9.6, 0.05, -57), P(-9.6, 0.05, -60),
+      P(-11.2, -0.76, -60, 'sit', -Math.PI / 2)];           // bangku taman menghadap kolam
+    case 'amphi': return [...east, P(37, 0.18, -37.5), P(36.8, 0.05, -60),
+      P(38, 2.41, -60), P(40.5, 1.79, -60), P(43.5, 1.17, -60),
+      P(46.5, 0.55, -60), P(49.1, 0.55, -59.4),
+      P(47.55, -0.29, -58.98, 'sit', 1.67)];                // kursi baris depan, menghadap panggung
     default: return [];
   }
 }
@@ -2449,7 +2612,7 @@ window.__assignOutdoor = (key, activity) => {
 };
 
 
-// ---------- interior lantai 2-4 (sederhana, rapi, pintu tangga bebas) ----------
+// ---------- interior lantai 2-4 (sederhana, rapi, pintu lift bebas) ----------
 const UPPER_FLOORS = [
   { f: 1, title: 'LANTAI 2', sub: 'Ruang Kolaborasi', accent: 0x4a9fd8 },
   { f: 2, title: 'LANTAI 3', sub: 'Studio & Meeting', accent: 0xe87fa1 },
@@ -2514,7 +2677,7 @@ for (const { f, title, sub, accent } of UPPER_FLOORS) {
   for (const sx of [-1, 1])
     box(0.14, FH - 0.5, BD - 1.6, M(0xefe3cb, { roughness: 0.95, emissive: 0xd8c49c, emissiveIntensity: 0.12 }),
       sx * (BW / 2 - 0.66), FH / 2, 0, room).castShadow = false;
-  // papan label lantai di dinding belakang + sign kecil dekat pintu tangga
+  // papan label lantai di dinding belakang + sign kecil dekat pintu lift
   const boardTex = signTexture(title + ' · ' + sub, { w: 1600, h: 220, font: 104, spacing: 10 });
   const board = new THREE.Mesh(new THREE.PlaneGeometry(17, 2.34),
     new THREE.MeshStandardMaterial({ map: boardTex, emissive: 0xffffff, emissiveMap: boardTex, emissiveIntensity: 0.3, roughness: 0.6 }));
@@ -2538,7 +2701,7 @@ for (const { f, title, sub, accent } of UPPER_FLOORS) {
     const pl = new THREE.PointLight(0xffe9c9, li, 44, 1.75);
     pl.position.set(lx, FH - 1.55, lz); room.add(pl);
   }
-  // 6 meja generic: jalur timur (x>10) dan jalur pintu tangga (z~6.9) tetap bebas
+  // 6 meja generic: jalur timur (x>10) dan jalur pintu lift (z~6.9) tetap bebas
   for (const dx of [-16, -6, 4]) for (const dz of [-7.6, 1.6])
     genericDesk(room, dx, dz, accent);
   plantIn(-21.5, 12, 1.35, room); plantIn(21.5, -11.5, 1.2, room);
@@ -2571,7 +2734,7 @@ for (const { f, title, sub, accent } of UPPER_FLOORS) {
     box(0.2, 3.9, 9.0, mullMat, -23.05, 3.4, 2, room).castShadow = false;
   }
   if (f === 3) {
-    // L4: rak arsip + lemari trofi di dinding belakang/barat (jauh dari pintu tangga)
+    // L4: rak arsip + lemari trofi di dinding belakang/barat (jauh dari pintu lift)
     for (const sx of [-19.5, -12.5]) {
       const shelf = new THREE.Group(); shelf.position.set(sx, 0.24, -12.2); room.add(shelf);
       box(6.2, 5.6, 0.8, M(0x6e4f33, { roughness: 0.85 }), 0, 2.8, 0, shelf);
@@ -2600,126 +2763,175 @@ for (const { f, title, sub, accent } of UPPER_FLOORS) {
 
 
 
-// ---------- menara tangga kaca timur: dog-leg bordes putar 180° ----------
-// lokal office: x 24..31, z -9..9. Bordes selatan tiap lantai (z 4.8..9) di
-// depan pintu tangga; flight A lajur barat naik ke utara, bordes utara di
-// tengah tinggi (z -9..-4.8), flight B lajur timur naik kembali ke selatan.
-const tower = new THREE.Group(); office.add(tower);
+// ---------- lift kaca timur (menggantikan menara tangga) ----------
+// lokal office: shaft x 24..31, z 1.2..9.8; kabin di tengah z=6.9 sejajar
+// bukaan pintu timur tiap lantai. Pintu shaft per lantai + pintu kabin
+// geser; indikator lantai di atas pintu (luar) dan di dalam kabin.
+const LIFT = { x: 27.5, z: STAIR_DOOR_Z };
+const liftState = { y: 0, floor: 0, door: 0, dir: 0, moving: false };
+let liftCabin, liftCabinDoors = [], liftShaftDoors = [], liftIndicators = [];
+function liftIndicatorTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 160;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return { c, t };
+}
+function drawLiftIndicators() {
+  const f = Math.max(0, Math.min(3, Math.round(liftState.y / FH))) + 1;
+  const arrow = liftState.moving ? (liftState.dir > 0 ? '▲' : '▼') : '●';
+  for (const ind of liftIndicators) {
+    const g = ind.c.getContext('2d');
+    g.fillStyle = '#141c26'; g.fillRect(0, 0, 512, 160);
+    g.strokeStyle = 'rgba(240,201,138,.7)'; g.lineWidth = 5;
+    g.strokeRect(8, 8, 496, 144);
+    g.fillStyle = '#f0c98a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 84px "Segoe UI", system-ui, sans-serif';
+    g.fillText('L' + f + ' ' + arrow, 256, 84);
+    ind.t.needsUpdate = true;
+  }
+  // tombol panel kabin: lantai kabin menyala
+  if (liftCabin) liftCabin.userData.buttons.forEach((b, i) => {
+    b.material.emissiveIntensity = i === f - 1 ? 1.9 : 0.25;
+  });
+}
+function applyLift() {
+  liftCabin.position.y = liftState.y;
+  const k = liftState.door * liftState.door * (3 - 2 * liftState.door);
+  for (const leaf of liftCabinDoors)
+    leaf.m.position.z = leaf.closed + (leaf.open - leaf.closed) * k;
+  liftShaftDoors.forEach((leaves, f) => {
+    const amt = Math.abs(liftState.y - f * FH) < 0.06 ? k : 0;
+    for (const leaf of leaves)
+      leaf.m.position.z = leaf.closed + (leaf.open - leaf.closed) * amt;
+  });
+  drawLiftIndicators();
+}
 {
-  const TX0 = 24, TX1 = 31, TZ = 9, LANE_A = 26.3, LANE_B = 29.2, RUN = 9.6;
-  const towerGlass = M(0x9fc4d8, { roughness: 0.14, metalness: 0.2, transparent: true, opacity: 0.2, depthWrite: false });
-  const stepMat = M(0xd8c39a, { roughness: 0.65 });
-  const stepEdge = M(0x8a6a48, { roughness: 0.8 });
-  // tiang sudut + balok keliling tiap lantai + atap menara
-  for (const px of [TX0 + 0.25, TX1 - 0.25]) for (const pz of [-TZ + 0.25, TZ - 0.25])
-    box(0.5, BH, 0.5, mullMat, px, BH / 2, pz, tower);
+  const TX0 = 24, TX1 = 31, TZ0 = 1.2, TZ1 = 9.8;
+  const shaftGlass = M(0x9fc4d8, { roughness: 0.14, metalness: 0.2, transparent: true, opacity: 0.18, depthWrite: false });
+  const shaft = new THREE.Group(); office.add(shaft);
+  // tiang sudut + balok keliling tiap lantai + atap shaft + sign LIFT
+  for (const px of [TX0 + 0.25, TX1 - 0.25]) for (const pz of [TZ0 + 0.25, TZ1 - 0.25])
+    box(0.5, BH, 0.5, mullMat, px, BH / 2, pz, shaft);
   for (let f = 0; f <= FLOORS; f++) {
     const y = f * FH;
-    box(TX1 - TX0, 0.42, 0.42, mullMat, (TX0 + TX1) / 2, y + 0.1, -TZ + 0.25, tower);
-    box(TX1 - TX0, 0.42, 0.42, mullMat, (TX0 + TX1) / 2, y + 0.1, TZ - 0.25, tower);
-    box(0.42, 0.42, TZ * 2, mullMat, TX1 - 0.25, y + 0.1, 0, tower);
+    box(TX1 - TX0, 0.42, 0.42, mullMat, (TX0 + TX1) / 2, y + 0.1, TZ0 + 0.25, shaft);
+    box(TX1 - TX0, 0.42, 0.42, mullMat, (TX0 + TX1) / 2, y + 0.1, TZ1 - 0.25, shaft);
+    box(0.42, 0.42, TZ1 - TZ0, mullMat, TX1 - 0.25, y + 0.1, (TZ0 + TZ1) / 2, shaft);
+    box(0.42, 0.42, TZ1 - TZ0, mullMat, TX0 + 0.25, y + 0.1, (TZ0 + TZ1) / 2, shaft);
   }
-  box(TX1 - TX0 + 1.4, 0.55, TZ * 2 + 1.4, roofMat, (TX0 + TX1) / 2, BH + 0.55, 0, tower);
-  box(TX1 - TX0 + 1.7, 0.3, TZ * 2 + 1.7, ribMat, (TX0 + TX1) / 2, BH + 0.18, 0, tower).castShadow = false;
-  // dinding kaca timur + selatan + utara per lantai, dengan mullion
+  box(TX1 - TX0 + 1.4, 0.55, TZ1 - TZ0 + 1.4, roofMat, (TX0 + TX1) / 2, BH + 0.55, (TZ0 + TZ1) / 2, shaft);
+  const liftSignTex = signTexture('LIFT', { w: 768, h: 220, font: 130, spacing: 22 });
+  const liftSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.32),
+    new THREE.MeshStandardMaterial({ map: liftSignTex, emissive: 0xffffff, emissiveMap: liftSignTex, emissiveIntensity: 0.45, roughness: 0.6 }));
+  liftSign.rotation.y = Math.PI / 2;
+  liftSign.position.set(TX1 + 0.06, BH - 1.4, LIFT.z); shaft.add(liftSign);
+  // dinding kaca shaft timur/utara/selatan + mullion + rel pemandu kabin
   for (let f = 0; f < FLOORS; f++) {
     const y = f * FH + FH / 2;
-    const east = box(0.22, FH - 0.7, TZ * 2 - 0.8, towerGlass, TX1 - 0.12, y, 0, tower);
+    const east = box(0.22, FH - 0.7, TZ1 - TZ0 - 0.8, shaftGlass, TX1 - 0.12, y, (TZ0 + TZ1) / 2, shaft);
     east.castShadow = false;
-    for (const sz of [-1, 1]) {
-      const end = box(TX1 - TX0 - 0.8, FH - 0.7, 0.22, towerGlass, (TX0 + TX1) / 2, y, sz * (TZ - 0.12), tower);
+    for (const pz of [TZ0 + 0.12, TZ1 - 0.12]) {
+      const end = box(TX1 - TX0 - 0.8, FH - 0.7, 0.22, shaftGlass, (TX0 + TX1) / 2, y, pz, shaft);
       end.castShadow = false;
-      for (const mx of [25.8, 27.75, 29.7])
-        box(0.24, FH - 0.6, 0.34, mullMat, mx, y, sz * (TZ - 0.14), tower).castShadow = false;
     }
-    for (const mz of [-6, -3, 0, 3, 6])
-      box(0.34, FH - 0.6, 0.24, mullMat, TX1 - 0.14, y, mz, tower).castShadow = false;
-    // strip lampu hangat di dalam menara tiap lantai
-    box(0.16, 0.16, TZ * 2 - 2, M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 1.3 }),
-      TX1 - 0.55, f * FH + FH - 0.55, 0, tower).castShadow = false;
+    for (const mz of [3.2, 5.5, 8.3])
+      box(0.34, FH - 0.6, 0.24, mullMat, TX1 - 0.14, y, mz, shaft).castShadow = false;
+    box(0.16, 0.16, TZ1 - TZ0 - 2, M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 1.2 }),
+      TX1 - 0.55, f * FH + FH - 0.55, (TZ0 + TZ1) / 2, shaft).castShadow = false;
+    // lantai lobi lift tiap lantai (strip barat + utara, kabin lewat di tengah)
+    box(1.1, 0.3, TZ1 - TZ0 - 0.6, M(0xcbb691, { roughness: 0.85 }),
+      TX0 + 0.55, f * FH - 0.15 + (f === 0 ? 0.3 : 0), (TZ0 + TZ1) / 2, shaft);
+    box(TX1 - TX0 - 0.6, 0.3, 2.6, M(0xcbb691, { roughness: 0.85 }),
+      (TX0 + TX1) / 2, f * FH - 0.15 + (f === 0 ? 0.3 : 0), TZ0 + 1.55, shaft);
   }
-  for (const ly of [FH * 1.5, FH * 3.5]) {
-    const tl = new THREE.PointLight(0xffe9c9, 34, 36, 1.8);
-    tl.position.set(27.5, ly, 0); tower.add(tl);
-  }
-  // bordes selatan tiap lantai + bordes utara tengah tinggi
-  for (let f = 0; f < FLOORS; f++) {
-    box(TX1 - TX0 - 0.4, 0.36, 4.2, M(0xcbb691, { roughness: 0.85 }),
-      (TX0 + TX1) / 2, f * FH - 0.18 + (f === 0 ? 0.36 : 0), 6.9, tower);
-    if (f < FLOORS - 1)
-      box(TX1 - TX0 - 0.4, 0.36, 4.2, M(0xcbb691, { roughness: 0.85 }),
-        (TX0 + TX1) / 2, f * FH + FH / 2 - 0.18, -6.9, tower);
-  }
-  // anak tangga + stringer + railing dua flight per lantai
-  const STEPS = 14, rise = (FH / 2) / STEPS, tread = RUN / STEPS;
-  const slope = Math.atan2(FH / 2, RUN);
-  function flight(f, laneX, dirZ) {
-    // dirZ -1: naik ke utara (flight A), +1: naik ke selatan (flight B)
-    const y0 = f * FH + (dirZ > 0 ? FH / 2 : 0);
-    const zStart = dirZ < 0 ? 4.8 : -4.8;
-    for (let i = 0; i < STEPS; i++) {
-      const topY = y0 + (i + 1) * rise;
-      const z = zStart + dirZ * (i + 0.5) * tread;
-      box(2.6, 0.2, tread + 0.06, stepMat, laneX, topY - 0.1, z, tower);
-      box(2.6, 0.09, 0.12, stepEdge, laneX, topY - 0.05, z - dirZ * (tread / 2), tower).castShadow = false;
-    }
-    const stringer = box(2.3, 0.34, Math.hypot(RUN, FH / 2), M(0x51606e, { roughness: 0.6 }),
-      laneX, y0 + FH / 4 - 0.42, 0, tower);
-    stringer.rotation.x = dirZ < 0 ? -slope : slope;
-    // railing: handrail miring + tiang, sisi celah tengah dan sisi dinding
-    for (const rx of [laneX - 1.22, laneX + 1.22]) {
-      const a = new THREE.Vector3(rx, y0 + 1.75, zStart);
-      const b = new THREE.Vector3(rx, y0 + FH / 2 + 1.75, -zStart);
-      limb(a, b, 0.07, mullMat, tower);
-      for (let i = 0; i <= 4; i++) {
-        const t = i / 4;
-        limb(new THREE.Vector3(rx, y0 + t * FH / 2 + 0.1, zStart + dirZ * t * RUN),
-             new THREE.Vector3(rx, y0 + t * FH / 2 + 1.72, zStart + dirZ * t * RUN), 0.045, mullMat, tower);
-      }
-    }
-  }
-  for (let f = 0; f < FLOORS - 1; f++) { flight(f, LANE_A, -1); flight(f, LANE_B, 1); }
-  // railing bordes utara (tepi menghadap celah tangga) + bordes selatan L4
-  for (let f = 0; f < FLOORS - 1; f++) {
-    const y = f * FH + FH / 2;
-    limb(new THREE.Vector3(25.1, y + 1.75, -4.85), new THREE.Vector3(30.4, y + 1.75, -4.85), 0.07, mullMat, tower);
-    for (const rx of [25.4, 27.75, 30.1])
-      limb(new THREE.Vector3(rx, y + 0.05, -4.85), new THREE.Vector3(rx, y + 1.72, -4.85), 0.045, mullMat, tower);
-  }
-  // pintu tangga geser otomatis tiap lantai + sign lantai di bordes
+  for (const rz of [4.15, 9.65])
+    box(0.3, BH, 0.3, M(0x51606e, { roughness: 0.45, metalness: 0.5 }), TX1 - 0.75, BH / 2, rz, shaft);
+  // pintu shaft + indikator + sign lantai di sisi ruangan (barat)
   for (let f = 0; f < FLOORS; f++) {
     const y0 = f * FH;
     for (const dz of [-1.62, 1.62])
-      box(0.5, 4.85, 0.36, mullMat, TX0 + 0.1, y0 + 2.42, STAIR_DOOR_Z + dz, tower);
-    box(0.5, 0.4, 3.6, mullMat, TX0 + 0.1, y0 + 4.78, STAIR_DOOR_Z, tower);
+      box(0.5, 4.85, 0.36, mullMat, TX0 + 0.1, y0 + 2.42, LIFT.z + dz, shaft);
+    box(0.5, 0.4, 3.6, mullMat, TX0 + 0.1, y0 + 4.78, LIFT.z, shaft);
     const leaves = [];
     for (const sz of [-1, 1]) {
       const leaf = new THREE.Group();
-      leaf.position.set(TX0 + 0.1, y0, STAIR_DOOR_Z + sz * 0.78); tower.add(leaf);
-      box(0.16, 4.55, 1.5, glassL1Mat, 0, 2.28, 0, leaf).castShadow = false;
-      box(0.24, 0.28, 1.5, mullMat, 0, 4.45, 0, leaf);
-      box(0.24, 0.4, 1.5, mullMat, 0, 0.22, 0, leaf);
-      cyl(0.06, 0.06, 1.9, M(0xd8c690, { metalness: 0.7, roughness: 0.3 }), 0.28, 2.3, -sz * 0.52, leaf);
-      leaves.push({ m: leaf, axis: 'z', closed: STAIR_DOOR_Z + sz * 0.78, open: STAIR_DOOR_Z + sz * 2.25 });
+      leaf.position.set(TX0 + 0.18, y0, LIFT.z + sz * 0.78); shaft.add(leaf);
+      box(0.16, 4.55, 1.5, M(0xb9c4cc, { roughness: 0.35, metalness: 0.55 }), 0, 2.28, 0, leaf);
+      box(0.2, 1.5, 0.9, shaftGlass, 0, 3.1, 0, leaf).castShadow = false;
+      leaves.push({ m: leaf, closed: LIFT.z + sz * 0.78, open: LIFT.z + sz * 2.25 });
     }
-    animatedDoors.push({
-      center: new THREE.Vector3(TX0 - 8, y0 + 2.4, STAIR_DOOR_Z - 20), leaves, amount: 0,
-    });
-    const signTex = signTexture('LANTAI ' + (f + 1) + (f < 3 ? '  ↑' : ''), { w: 768, h: 192, font: 100, spacing: 10 });
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 0.98),
-      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.4, roughness: 0.6 }));
-    sign.rotation.y = Math.PI / 2;
-    sign.position.set(TX0 + 0.62, y0 + 5.55, STAIR_DOOR_Z); tower.add(sign);
-    // penunjuk putar di bordes utara tengah tinggi
-    if (f < FLOORS - 1) {
-      const turnTex = signTexture('PUTAR ↑ LANTAI ' + (f + 2), { w: 1024, h: 192, font: 96, spacing: 8 });
-      const turn = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.86),
-        new THREE.MeshStandardMaterial({ map: turnTex, emissive: 0xffffff, emissiveMap: turnTex, emissiveIntensity: 0.4, roughness: 0.6 }));
-      turn.position.set(27.5, y0 + FH / 2 + 3.1, -TZ + 0.42); tower.add(turn);
+    liftShaftDoors.push(leaves);
+    const ind = liftIndicatorTexture(); liftIndicators.push(ind);
+    const indMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.78),
+      new THREE.MeshStandardMaterial({ map: ind.t, emissive: 0xffffff, emissiveMap: ind.t, emissiveIntensity: 0.55, roughness: 0.6 }));
+    indMesh.rotation.y = -Math.PI / 2;
+    indMesh.position.set(TX0 - 0.32, y0 + 5.45, LIFT.z); shaft.add(indMesh);
+    // panel tombol panggil di samping pintu
+    box(0.18, 1.15, 0.55, mullMat, TX0 - 0.28, y0 + 2.5, LIFT.z + 2.15, shaft);
+    for (const dy of [0.26, -0.26]) {
+      const btn = cyl(0.13, 0.13, 0.12,
+        M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 0.9 }), TX0 - 0.4, y0 + 2.5 + dy, LIFT.z + 2.15, shaft, 14);
+      btn.rotation.z = Math.PI / 2;
     }
   }
+  // ---- kabin lift kaca ----
+  liftCabin = new THREE.Group();
+  liftCabin.position.set(0, 0, 0); office.add(liftCabin);
+  const cab = liftCabin;
+  const cabFrame = M(0x33424f, { roughness: 0.4, metalness: 0.45 });
+  box(5.9, 0.34, 5.5, M(0x8a97a5, { roughness: 0.5, metalness: 0.4 }), LIFT.x, 0.17, LIFT.z, cab);
+  box(5.5, 0.12, 5.1, M(0xd8c39a, { roughness: 0.7 }), LIFT.x, 0.4, LIFT.z, cab).castShadow = false;
+  box(5.9, 0.4, 5.5, cabFrame, LIFT.x, 5.15, LIFT.z, cab);
+  box(4.6, 0.14, 3.8, M(0xfff2cf, { emissive: 0xffe2a8, emissiveIntensity: 1.6 }),
+    LIFT.x, 4.92, LIFT.z, cab).castShadow = false;
+  for (const px of [LIFT.x - 2.8, LIFT.x + 2.8]) for (const pz of [LIFT.z - 2.6, LIFT.z + 2.6])
+    box(0.34, 5.0, 0.34, cabFrame, px, 2.65, pz, cab);
+  // kaca timur/utara/selatan kabin (pemandangan saat naik)
+  const cabGlass = M(0xa9cddd, { roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.22, depthWrite: false });
+  box(0.16, 4.3, 5.0, cabGlass, LIFT.x + 2.82, 2.7, LIFT.z, cab).castShadow = false;
+  for (const sz of [-1, 1])
+    box(5.5, 4.3, 0.16, cabGlass, LIFT.x, 2.7, LIFT.z + sz * 2.62, cab).castShadow = false;
+  // dinding barat kabin: panel samping + pintu geser
+  for (const sz of [-1, 1]) {
+    box(0.2, 4.7, 1.15, cabFrame, LIFT.x - 2.85, 2.7, LIFT.z + sz * 2.15, cab);
+    const leaf = new THREE.Group();
+    leaf.position.set(LIFT.x - 2.85, 0, LIFT.z + sz * 0.78); cab.add(leaf);
+    box(0.16, 4.55, 1.5, M(0xc7d2da, { roughness: 0.3, metalness: 0.55 }), 0, 2.62, 0, leaf);
+    box(0.2, 1.6, 0.95, cabGlass, 0, 3.4, 0, leaf).castShadow = false;
+    liftCabinDoors.push({ m: leaf, closed: LIFT.z + sz * 0.78, open: LIFT.z + sz * 2.25 });
+  }
+  box(0.24, 0.5, 3.4, cabFrame, LIFT.x - 2.85, 5.0, LIFT.z, cab);
+  // handrail + panel tombol lantai + indikator dalam kabin (dinding timur)
+  limb(new THREE.Vector3(LIFT.x + 2.58, 2.35, LIFT.z - 2.3),
+       new THREE.Vector3(LIFT.x + 2.58, 2.35, LIFT.z + 2.3), 0.05, cabFrame, cab);
+  box(0.2, 2.1, 0.62, cabFrame, LIFT.x + 2.66, 2.75, LIFT.z + 2.0, cab);
+  liftCabin.userData.buttons = [];
+  for (let i = 0; i < 4; i++) {
+    const btn = cyl(0.11, 0.11, 0.12,
+      M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 0.25 }),
+      LIFT.x + 2.54, 3.5 - i * 0.5, LIFT.z + 2.0, cab, 16);
+    btn.rotation.z = Math.PI / 2;
+    liftCabin.userData.buttons.push(btn);
+  }
+  const indIn = liftIndicatorTexture(); liftIndicators.push(indIn);
+  const indInMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.72),
+    new THREE.MeshStandardMaterial({ map: indIn.t, emissive: 0xffffff, emissiveMap: indIn.t, emissiveIntensity: 0.6, roughness: 0.6 }));
+  indInMesh.rotation.y = -Math.PI / 2;
+  indInMesh.position.set(LIFT.x + 2.72, 4.35, LIFT.z - 1.15); cab.add(indInMesh);
+  const cabLight = new THREE.PointLight(0xffe9c9, 26, 30, 1.8);
+  cabLight.position.set(LIFT.x, 4.6, LIFT.z); cab.add(cabLight);
+  applyLift();
 }
-
+window.__liftSet = (floor, door = 0) => {   // posisi kabin untuk audit visual
+  liftState.y = floor * FH; liftState.floor = floor; liftState.door = door;
+  liftState.moving = false; applyLift();
+};
+window.__liftAudit = () => ({
+  floor: liftState.floor, y: Math.round(liftState.y * 10) / 10,
+  door: Math.round(liftState.door * 100) / 100, moving: liftState.moving,
+  journey: journey ? journey.steps[journey.i]?.type : null,
+});
 
 // ---------- papan pipeline dinding belakang (gaya n8n) ----------
 const PIPE_COLS = [
@@ -2819,7 +3031,7 @@ drawPipeline();
 
 
 // ---------- preset kamera + POV jalan antar-lantai ----------
-// koordinat dunia gedung: x -32..16 (ruangan) + menara tangga x 16..23,
+// koordinat dunia gedung: x -32..16 (ruangan) + shaft lift x 16..23,
 // z -34 (dinding belakang) .. -6 (fasad/pintu utama), tiap lantai tinggi 7
 const EYE = 2.85;  // tinggi mata presisi skala avatar (kepala ~2.66-3.0, lantai 7)
 const W = (x, y, z) => new THREE.Vector3(x - 8, y, z - 20);   // lokal office -> dunia
@@ -2829,18 +3041,18 @@ const VIEWS = {
   cafe: { pos: [-28, 17, 46], tgt: [-60, 6, 6], fov: 46 },
   futsal: { pos: [16, 26, 34], tgt: [50, 2, -8], fov: 46 },
   halte: { pos: [-40, 13, 94], tgt: [-12, 2.2, 66], fov: 50 },
-  taman: { pos: [2, 64, -132], tgt: [-2, 0, -43], fov: 52 },
+  taman: { pos: [2, 82, -158], tgt: [-2, 0, -56], fov: 52 },
   semua: { pos: [88, 62, 122], tgt: [-4, 12, -6], fov: 46 },
   // L1: di dalam ruangan dekat lounge/pintu masuk, setinggi mata berdiri
   l1: { pos: [3.4, 2.9, -7.2], tgt: [-6.0, 1.6, -28], fov: 62, floor: 0 },
-  // L2-L4: baru masuk dari pintu tangga timur, memandang melintasi ruangan
+  // L2-L4: baru keluar lift di timur, memandang melintasi ruangan
   l2: { pos: [11, floorEyeY(1), -13.1], tgt: [-20, FH + 2, -26], fov: 62, floor: 1 },
   l3: { pos: [11, floorEyeY(2), -13.1], tgt: [-20, FH * 2 + 2, -26], fov: 62, floor: 2 },
   l4: { pos: [11, floorEyeY(3), -13.1], tgt: [-20, FH * 3 + 2, -26], fov: 62, floor: 3 },
 };
 let camAnim = null;
 let animSpeed = 1;
-let interiorFloor = null;   // lantai yang sedang dimasuki (fasadnya dibuka), null = eksterior/tangga
+let interiorFloor = null;   // lantai yang sedang dimasuki (fasadnya dibuka), null = eksterior/lift
 let currentFloor = null;    // lantai tujuan terakhir POV, null = eksterior
 function setInteriorFloor(f) {
   interiorFloor = f;
@@ -2857,7 +3069,7 @@ function setInteriorFloor(f) {
 const V3 = a => new THREE.Vector3(...a);
 // ---------- mesin POV presisi ----------
 // Jalur Catmull-Rom di-dedupe, lalu profil kecepatan trapesium per zona
-// (eksterior terbang halus, ruangan jalan, tangga lebih lambat, pintu pelan,
+// (eksterior terbang halus, ruangan jalan, lift/lobi lebih lambat, pintu pelan,
 // tikungan tajam melambat) dengan batas akselerasi: ease in/out hanya di
 // awal/akhir perjalanan + perubahan zona, bukan berhenti-jalan per segmen.
 // Pandangan memakai look-ahead di kurva + smoothing arah + cap kecepatan
@@ -2868,7 +3080,7 @@ function povSpeedLimit(p, extSpeed = 40) {
   if (!inB) return extSpeed;                                   // terbang eksterior
   for (const d of animatedDoors)
     if (p.distanceTo(d.center) < 7) return 5.2;          // pelan lewat pintu
-  return p.x > 15 ? 7.4 : 9.4;                           // tangga / ruangan
+  return p.x > 15 ? 5.6 : 9.4;                           // lobi/kabin lift / ruangan
 }
 function buildPovAnim(keys, fov, onDone) {
   const raw = keys.map(k => k.p);
@@ -2985,91 +3197,67 @@ const insideRoom = () =>
   camera.position.y < BH;
 const insideL1 = () => insideRoom() && camera.position.y < FH;
 // --- pembangun rute POV seperti orang berjalan ---
-// titik-titik kunci (lokal office): pintu utama (0,14), pintu tangga (24,6.9),
-// bordes selatan menara (27.5,6.9), flight A lajur barat x26.3, bordes utara
-// (27.5,-6.9) di tengah tinggi, flight B lajur timur x29.2
-function stairPoints(fromF, toF) {
-  // dari bordes selatan lantai fromF ke bordes selatan lantai toF, melewati
-  // setiap lantai antara (naik maupun turun memakai tangga yang sama)
+// titik kunci (lokal office): pintu utama (0,14), lobi lift (20.5,6.9),
+// kabin lift (27.5,6.9). Antar-lantai selalu lewat lift kaca: jalan ke
+// lobi -> pintu membuka -> masuk kabin -> pintu menutup -> kabin naik/turun
+// melewati lantai antara -> pintu membuka -> keluar ke ruangan.
+function liftPoints(fromF, toF) {
+  // dari kabin lantai fromF ke kabin lantai toF, waypoint tiap lantai antara
   const pts = [];
   const step = toF > fromF ? 1 : -1;
-  for (let f = fromF; f !== toF; f += step) {
-    const lo = Math.min(f, f + step);   // lantai bawah dari pasangan ini
-    if (step > 0) {
-      pts.push(W(26.3, floorEyeY(lo), 6.9));            // geser ke lajur A di bordes selatan
-      pts.push(W(26.3, floorEyeY(lo) + 0.15, 4.4));     // kaki flight A
-      pts.push(W(26.3, lo * FH + FH / 4 + EYE, 0));     // tengah flight A mengikuti kemiringan
-      pts.push(W(26.3, lo * FH + FH / 2 + EYE - 0.15, -4.4));
-      pts.push(W(26.3, lo * FH + FH / 2 + EYE, -6.9));  // bordes utara
-      pts.push(W(29.2, lo * FH + FH / 2 + EYE, -6.9));  // putar 180° ke lajur B
-      pts.push(W(29.2, lo * FH + FH / 2 + EYE + 0.15, -4.4));
-      pts.push(W(29.2, lo * FH + FH * 0.75 + EYE, 0));  // tengah flight B mengikuti kemiringan
-      pts.push(W(29.2, floorEyeY(lo + 1) - 0.15, 4.4));
-      pts.push(W(29.2, floorEyeY(lo + 1), 6.9));        // bordes selatan lantai atas
-    } else {
-      pts.push(W(29.2, floorEyeY(lo + 1), 6.9));        // geser ke lajur B di bordes selatan
-      pts.push(W(29.2, floorEyeY(lo + 1) - 0.15, 4.4)); // kepala flight B
-      pts.push(W(29.2, lo * FH + FH * 0.75 + EYE, 0));  // turun flight B mengikuti kemiringan
-      pts.push(W(29.2, lo * FH + FH / 2 + EYE + 0.15, -4.4));
-      pts.push(W(29.2, lo * FH + FH / 2 + EYE, -6.9));  // bordes utara
-      pts.push(W(26.3, lo * FH + FH / 2 + EYE, -6.9));  // putar 180° ke lajur A
-      pts.push(W(26.3, lo * FH + FH / 2 + EYE - 0.15, -4.4));
-      pts.push(W(26.3, lo * FH + FH / 4 + EYE, 0));     // turun flight A mengikuti kemiringan
-      pts.push(W(26.3, floorEyeY(lo) + 0.15, 4.4));
-      pts.push(W(26.3, floorEyeY(lo), 6.9));            // bordes selatan lantai bawah
-    }
-    pts.push(W(27.5, floorEyeY(f + step), 6.9));        // tengah bordes lantai yang dilewati/tujuan
+  for (let f = fromF + step; ; f += step) {
+    pts.push(W(LIFT.x, floorEyeY(f), LIFT.z));
+    if (f === toF) break;
   }
   return pts;
 }
-function roomToStairPoints(f) {
-  // dari dalam ruangan lantai f keluar lewat pintu tangga ke bordes selatan
-  return [W(20.5, floorEyeY(f), STAIR_DOOR_Z), W(24, floorEyeY(f), STAIR_DOOR_Z),
-          W(27.5, floorEyeY(f), STAIR_DOOR_Z)];
+function roomToLiftPoints(f) {
+  return [W(20.5, floorEyeY(f), LIFT.z)];                 // lobi lift di ruangan
 }
-function stairToRoomPoints(f) {
-  return [W(24, floorEyeY(f), STAIR_DOOR_Z), W(20.5, floorEyeY(f), STAIR_DOOR_Z)];
+function liftToRoomPoints(f) {
+  return [W(20.5, floorEyeY(f), LIFT.z)];
 }
 function enterBuildingPoints() {
-  // eksterior -> pintu utama -> lorong L1 -> pintu tangga L1 -> bordes selatan
+  // eksterior -> pintu utama -> lorong L1 -> lobi lift L1
   return [
     new THREE.Vector3(-8, 3.8, 7),        // di depan pintu utama
     W(0, EYE, 14),                        // lewat pintu utama
     W(0, EYE, 10.2),                      // baru masuk, di lobi L1
     W(8, EYE, 7.2),                       // lorong selatan L1 (bebas meja/lounge)
-    ...roomToStairPoints(0),
+    ...roomToLiftPoints(0),
   ];
 }
 function exitBuildingPoints() {
   return [
-    ...stairToRoomPoints(0),
     W(8, EYE, 7.2), W(0, EYE, 10.2), W(0, EYE, 14),
     new THREE.Vector3(-8, 4.2, 9),        // sudah di luar, di plaza
   ];
 }
 function buildRoute(fromFloor, toFloor, startPos, destPos) {
-  // mengembalikan daftar titik posisi (dunia) dari startPos ke destPos
   const pts = [startPos.clone()];
-  if (toFloor === null) {                       // tujuan eksterior
+  if (toFloor === null) {
     if (fromFloor === null) { pts.push(destPos.clone()); return pts; }
-    pts.push(...roomToStairPoints(fromFloor));
-    if (fromFloor > 0) pts.push(...stairPoints(fromFloor, 0));
+    pts.push(...roomToLiftPoints(fromFloor));
+    pts.push(W(LIFT.x, floorEyeY(fromFloor), LIFT.z));
+    if (fromFloor > 0) pts.push(...liftPoints(fromFloor, 0));
+    pts.push(...liftToRoomPoints(0));
     pts.push(...exitBuildingPoints());
     pts.push(destPos.clone());
     return pts;
   }
-  if (fromFloor === null) {                     // dari eksterior masuk gedung dulu
+  if (fromFloor === null) {
     pts.push(...enterBuildingPoints());
-    if (toFloor > 0) pts.push(...stairPoints(0, toFloor));
-    pts.push(...stairToRoomPoints(toFloor));
+    pts.push(W(LIFT.x, floorEyeY(0), LIFT.z));
+    if (toFloor > 0) pts.push(...liftPoints(0, toFloor));
+    pts.push(...liftToRoomPoints(toFloor));
   } else if (fromFloor === toFloor) {
     // sesama lantai: langsung di dalam ruangan
   } else {
-    pts.push(...roomToStairPoints(fromFloor));
-    pts.push(...stairPoints(fromFloor, toFloor));
-    pts.push(...stairToRoomPoints(toFloor));
+    pts.push(...roomToLiftPoints(fromFloor));
+    pts.push(W(LIFT.x, floorEyeY(fromFloor), LIFT.z));
+    pts.push(...liftPoints(fromFloor, toFloor));
+    pts.push(...liftToRoomPoints(toFloor));
   }
-  // dari pintu tangga menuju titik tujuan di ruangan (lorong selatan bebas furnitur)
   if (toFloor === 0 && fromFloor !== 0) pts.push(W(13, EYE, 7.8));
   pts.push(destPos.clone());
   return pts;
@@ -3087,17 +3275,142 @@ function routeDuration(pts) {
   for (let i = 1; i < pts.length; i++) len += pts[i].distanceTo(pts[i - 1]);
   return THREE.MathUtils.clamp(len / 8.5, 1.6, 15);
 }
+
+// ---------- journey lift berfase (pintu, kabin, ride smooth) ----------
+let journey = null;
+const cabinWorld = f => W(LIFT.x, floorEyeY(f), LIFT.z);
+const lobbyWorld = f => W(20.5, floorEyeY(f), LIFT.z);
+const eastView = f => new THREE.Vector3(48, floorEyeY(f) - 0.4, LIFT.z - 20);
+function startJourney(steps, onDone) {
+  journey = { steps, i: 0, t: 0, phase: null, fromY: 0, toY: 0, dur: 0, onDone };
+  advanceJourney();
+}
+function advanceJourney() {
+  if (!journey) return;
+  const step = journey.steps[journey.i];
+  if (!step) {
+    const done = journey.onDone; journey = null;
+    if (done) done();
+    return;
+  }
+  journey.t = 0; journey.phase = null;
+  if (step.type === 'walk') {
+    const pts = [camera.position.clone(), ...step.pts];
+    flyKeys(pointsToKeys(pts, step.tgt), step.fov || 58, false, 1.7, () => {
+      if (journey) { journey.i++; advanceJourney(); }
+    });
+  }
+  // langkah lift (call/ride) dijalankan updateJourney per frame
+}
+function liftDoorStep(dt, target) {
+  const d = THREE.MathUtils.clamp(target - liftState.door, -dt / 0.85, dt / 0.85);
+  liftState.door += d;
+  applyLift();
+  return Math.abs(liftState.door - target) < 0.01;
+}
+function liftRideStep(dt, withCamera) {
+  const j = journey;
+  j.t += dt;
+  const u = Math.min(1, j.t / j.dur);
+  const e = u * u * u * (u * (u * 6 - 15) + 10);          // smootherstep kabin
+  liftState.y = j.fromY + (j.toY - j.fromY) * e;
+  liftState.moving = u < 1;
+  liftState.dir = Math.sign(j.toY - j.fromY) || 0;
+  applyLift();
+  if (withCamera) {
+    camera.position.set(LIFT.x - 8, EYE + liftState.y, LIFT.z - 20);
+    controls.target.set(48, EYE + liftState.y - 0.4, LIFT.z - 20);
+  }
+  if (u >= 1) {
+    liftState.floor = Math.round(liftState.y / FH);
+    liftState.moving = false; liftState.dir = 0;
+    applyLift();
+    return true;
+  }
+  return false;
+}
+function updateJourney(rawDt) {
+  if (!journey) return;
+  const step = journey.steps[journey.i];
+  if (!step || step.type === 'walk') return;              // walk via camAnim
+  const dt = Math.min(rawDt, 0.1) * animSpeed;
+  if (step.type === 'call') {
+    // panggil kabin ke lantai step.floor lalu buka pintu
+    if (!journey.phase) {
+      journey.phase = Math.abs(liftState.y - step.floor * FH) < 0.06
+        ? 'door-open' : 'door-close';
+    }
+    if (journey.phase === 'door-close') {
+      if (liftDoorStep(dt, 0)) {
+        journey.phase = 'ride-empty'; journey.t = 0;
+        journey.fromY = liftState.y; journey.toY = step.floor * FH;
+        journey.dur = Math.abs(journey.toY - journey.fromY) / 5.2 + 0.9;
+      }
+    } else if (journey.phase === 'ride-empty') {
+      if (liftRideStep(dt, false)) journey.phase = 'door-open';
+    } else if (liftDoorStep(dt, 1)) {
+      journey.i++; advanceJourney();
+    }
+  } else if (step.type === 'ride') {
+    // kamera di kabin: pintu menutup -> naik/turun -> pintu membuka
+    if (!journey.phase) journey.phase = 'door-close';
+    if (journey.phase === 'door-close') {
+      if (liftDoorStep(dt, 0)) {
+        journey.phase = 'ride-cam'; journey.t = 0;
+        journey.fromY = liftState.y; journey.toY = step.floor * FH;
+        journey.dur = Math.abs(journey.toY - journey.fromY) / 3.9 + 1.15;
+      }
+    } else if (journey.phase === 'ride-cam') {
+      if (liftRideStep(dt, true)) journey.phase = 'door-open';
+    } else if (liftDoorStep(dt, 1)) {
+      journey.i++; advanceJourney();
+    }
+  }
+}
+function buildLiftJourney(fromFloor, toFloor, destPos, destTgt, fov, inCabin) {
+  // mengembalikan langkah journey; toFloor null = tujuan eksterior
+  const steps = [];
+  const targetFloor = toFloor === null ? 0 : toFloor;
+  if (inCabin) {
+    steps.push({ type: 'ride', floor: targetFloor });
+  } else {
+    const startFloor = fromFloor === null ? 0 : fromFloor;
+    if (fromFloor === null) {
+      steps.push({ type: 'walk', pts: enterBuildingPoints(),
+                   tgt: new THREE.Vector3(24, EYE, LIFT.z - 20), fov: 58 });
+    } else {
+      steps.push({ type: 'walk', pts: [lobbyWorld(fromFloor)],
+                   tgt: new THREE.Vector3(24, floorEyeY(fromFloor), LIFT.z - 20), fov: 58 });
+    }
+    steps.push({ type: 'call', floor: startFloor });
+    steps.push({ type: 'walk', pts: [cabinWorld(startFloor)], tgt: eastView(startFloor), fov: 58 });
+    steps.push({ type: 'ride', floor: targetFloor });
+  }
+  if (toFloor === null) {
+    steps.push({ type: 'walk',
+      pts: [lobbyWorld(0), ...exitBuildingPoints(), destPos.clone()],
+      tgt: destTgt, fov });
+  } else {
+    const exitPts = [lobbyWorld(toFloor)];
+    if (toFloor === 0) exitPts.push(W(13, EYE, 7.8));
+    exitPts.push(destPos.clone());
+    steps.push({ type: 'walk', pts: exitPts, tgt: destTgt, fov });
+  }
+  return steps;
+}
+
 function setView(name, instant = false) {
   const v = VIEWS[name]; if (!v) return;
-  if (camAnim && !instant) {
+  let inCabin = false;
+  if ((camAnim || journey) && !instant) {
     // interrupt mulus: asal rute diturunkan dari posisi kamera saat ini
     const p = camera.position;
+    inCabin = p.x > 15 && p.x < 25 && p.z > -20 && p.z < -6;
     currentFloor = insideRoom() ? Math.max(0, Math.min(3, Math.floor(p.y / FH)))
-      : (p.x > 14 && p.x < 25 && p.z > -35 && p.z < -4)
-        ? Math.max(0, Math.min(3, Math.round((p.y - EYE) / FH))) : null;
-    camAnim = null;
+      : inCabin ? Math.max(0, Math.min(3, Math.round((p.y - EYE) / FH))) : null;
+    camAnim = null; journey = null; liftState.moving = false;
   }
-  if (instant) camAnim = null;   // teleport audit membatalkan animasi berjalan
+  if (instant) { camAnim = null; journey = null; }   // teleport audit
   document.querySelectorAll('[data-view]').forEach(b =>
     b.classList.toggle('active', b.dataset.view === name));
   const destPos = V3(v.pos), destTgt = V3(v.tgt);
@@ -3109,26 +3422,34 @@ function setView(name, instant = false) {
     return;
   }
   const pts = buildRoute(currentFloor, toFloor, camera.position, destPos);
-  const keys = pointsToKeys(pts, destTgt);
-  // bukti rute untuk audit: lantai yang dilewati waypoint tangga
+  // bukti rute untuk audit: lantai yang dilewati kabin lift
   window.__lastRoute = {
     from: currentFloor, to: toFloor,
     waypoints: pts.map(p => p.toArray().map(n => Math.round(n * 10) / 10)),
     floorsPassed: [...new Set(pts
-      .filter(p => p.x > 15 && p.x < 24)                  // di menara tangga
+      .filter(p => p.x > 15 && p.x < 24)                  // di kabin lift
       .map(p => Math.round((p.y - EYE) / FH) + 1))].sort(),
   };
-  flyKeys(keys, v.fov, false, routeDuration(pts), () => {
-    currentFloor = toFloor;
-    setInteriorFloor(toFloor);
-  });
+  const needsLift = inCabin || currentFloor !== toFloor;
+  if (needsLift) {
+    const steps = buildLiftJourney(currentFloor, toFloor, destPos, destTgt, v.fov, inCabin);
+    startJourney(steps, () => {
+      currentFloor = toFloor;
+      setInteriorFloor(toFloor);
+    });
+  } else {
+    flyKeys(pointsToKeys(pts, destTgt), v.fov, false, routeDuration(pts), () => {
+      currentFloor = toFloor;
+      setInteriorFloor(toFloor);
+    });
+  }
   currentFloor = toFloor;
 }
 document.querySelectorAll('[data-view]').forEach(b =>
   b.addEventListener('click', () => setView(b.dataset.view)));
 window.__setView = setView;
 window.__cam = () => ({ pos: camera.position.toArray(), tgt: controls.target.toArray(), fov: camera.fov });
-window.__isFlying = () => camAnim !== null;
+window.__isFlying = () => camAnim !== null || journey !== null;
 window.__setAnimSpeed = s => { animSpeed = s; };
 window.__povMetrics = (fromName, toName) => {
   const from = VIEWS[fromName], to = VIEWS[toName];
@@ -3274,6 +3595,11 @@ function focusAgent(key) {
     setInteriorFloor(0); currentFloor = 0;
     flyKeys([{ p: camera.position.clone(), t: controls.target.clone() },
              { p: pos, t: target }], 50, false, 1.4);
+  } else if (currentFloor !== null && currentFloor !== 0) {
+    // dari lantai atas: turun pakai lift seperti POV biasa
+    const from = currentFloor; currentFloor = 0;
+    startJourney(buildLiftJourney(from, 0, pos, target, 50, false),
+      () => setInteriorFloor(0));
   } else {
     const pts = buildRoute(currentFloor, 0, camera.position, pos);
     currentFloor = 0;
@@ -3494,6 +3820,7 @@ function tick() {
   const dt = Math.min(rawDt, 0.05);
   if (!frozen) { updateTraffic(dt); updateGarden(dt); updateOutdoor(dt); }
   updateTimeMode(Math.min(rawDt, 0.25));
+  updateJourney(rawDt);
   if (camAnim) {
     camAnim.t += Math.min(rawDt, 0.1) * animSpeed;
     const anim = camAnim;

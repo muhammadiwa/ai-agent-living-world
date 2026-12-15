@@ -74,16 +74,17 @@ for (let i = 0; i < 240; i++) {
 const inTower = samples.filter(p => p[0] > 15);
 const atL2Height = inTower.filter(p => p[1] > 7 && p[1] < 14.5);
 console.log('route L1->L3 sampled:', samples.length, 'samples,',
-  inTower.length, 'in stair tower,', atL2Height.length, 'at L2 height in tower,',
+  inTower.length, 'in lift cabin,', atL2Height.length, 'at L2 height in lift,',
   'final cam:', JSON.stringify(samples[samples.length - 1].map(n => Math.round(n * 10) / 10)));
 await page.evaluate(() => window.__setAnimSpeed(1));
-// tangga dari bordes selatan L2 memandang flight + bordes utara
+// lift kaca dari luar (shaft timur + sign LIFT)
 await page.evaluate(() => {
   document.querySelectorAll('.hud-title,.hud-status,.rail,.agent-panel,.toolbar,.hint,.mobile-nav')
     .forEach(el => { el.style.display = 'none'; });
-  window.__flyTo([17.2, 11.6, -11.4], [19.5, 12.2, -27], 60);
+  window.__liftSet(1, 0);
+  window.__camTo([52, 16, 14], [18, 12, -13], 50);
 });
-await shot('08-tangga.png');
+await shot('08-lift.png');
 // interior L4
 await page.evaluate(() => {
   document.querySelectorAll('.hud-title,.hud-status,.rail,.agent-panel,.toolbar,.hint,.mobile-nav')

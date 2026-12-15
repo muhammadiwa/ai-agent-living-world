@@ -46,7 +46,7 @@ const m = await page.evaluate(() => {
     for (const v of a.vehicles) {
       if (v.gap != null && v.gap < minGap) minGap = v.gap;
       if (v.bus && v.state === 'dwell') {
-        const stopP = v.dir > 0 ? 38 : 212.25;
+        const stopP = v.dir > 0 ? 38 : 240.25;
         if (Math.abs(v.p - stopP) > 0.2) stoppedOutside++;
       }
       if (!v.bus && v.speed < 0.5 && v.gap != null && v.gap < 12 &&

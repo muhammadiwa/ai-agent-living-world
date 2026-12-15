@@ -1,4 +1,4 @@
-# AI Agent Living World — VM Rebuild (Slice 7)
+# AI Agent Living World — VM Rebuild (Slice 8)
 
 Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lama.
 
@@ -9,11 +9,10 @@ Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lam
   papan pipeline gaya n8n, panel status, dan API status nyata
   `window.livingWorld.setAgentStatus/setTeamStatus/getTeamStatus`
   (default semua idle; contoh status terlabel jelas [DEMO]).
-- Slice 3: interior sederhana Lantai 2–4, menara tangga kaca dog-leg dengan
-  bordes putar 180° + sign lantai, pintu utama dan pintu tangga geser
-  otomatis, dan POV jalan antar-lantai (toolbar L1–L4): pindah lantai selalu
-  lewat pintu + tangga dan melewati lantai antara; dari eksterior masuk lewat
-  pintu utama dulu. Panel agent hanya tampil di L1.
+- Slice 3: interior sederhana Lantai 2–4 dan POV jalan antar-lantai
+  (toolbar L1–L4) melewati lantai antara; dari eksterior masuk lewat pintu
+  utama dulu. Panel agent hanya tampil di L1. (Menara tangga dog-leg slice 3
+  diganti lift kaca di slice 8.)
 - Slice 4: 2 halte bus (Gerbang Utama dekat zebra cross + Taman Belakang)
   dengan shelter/sign/bangku dan antrian penumpang. Bus 2 arah (2 bus +
   2 mobil per arah/lajur) melambat, berhenti ~6 detik di halte arahnya,
@@ -71,3 +70,17 @@ Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lam
 - `build.mjs` — bundle + inline jadi satu HTML mandiri
 - `scripts/screenshot.mjs` — audit visual headless (Puppeteer)
 - `docs/screenshots/` — screenshot audit per tahap (tracking visual)
+
+- Slice 8: area belakang diperlebar — sisi belakang jalan lingkar digeser ke
+  pinggir pulau (mendekati tepi pasir), taman belakang diperluas (kolam
+  refleksi lebih besar, gazebo/amphitheater/jalur digeser proporsional,
+  halte belakang ikut pindah ke jalan baru). Jalan akses parkiran dari jalan
+  lingkar sisi timur dengan palang merah-putih membuka-menutup; satu mobil
+  ring sesekali berbelok masuk, parkir, lalu keluar bergabung lagi ke ring
+  (kendaraan tetap 4 mobil + 4 bus, plaza tetap pejalan kaki, tidak ada
+  rute yard). Tangga dihapus, diganti lift kaca: shaft kaca, kabin pintu
+  geser, indikator lantai L1–L4, panel tombol. POV antar-lantai: jalan ke
+  lobi lift -> pintu membuka -> masuk kabin -> pintu menutup -> kabin
+  naik/turun smooth melewati lantai antara terlihat lewat kaca -> pintu
+  membuka di lantai tujuan -> keluar ke ruangan. Audit:
+  `node scripts/audit-slice8.mjs` (setelah build).
