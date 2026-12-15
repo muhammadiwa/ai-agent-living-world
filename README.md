@@ -1,4 +1,4 @@
-# AI Agent Living World — VM Rebuild (Slice 9)
+# AI Agent Living World — VM Rebuild (Slice 10)
 
 Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lama.
 
@@ -92,3 +92,12 @@ Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lam
   merah-putih hanya menutup lajur masuk, stop line + rambu STOP, panah
   masuk/keluar, landscaping tepi entrance. Audit:
   `node scripts/audit-slice9.mjs` (setelah build).
+
+- Slice 10: POV seperti orang berjalan — gait cycle dari jarak tempuh
+  (bob vertikal 2x + sway lateral 1x per siklus, roll halus mengikuti,
+  langkah memendek saat pelan/dekat pintu, hilang saat diam/di lift,
+  mati di reduced-motion), kepala mendahului badan saat belok, lirikan
+  halus ke titik menarik, akselerasi manusiawi, FOV jalan 68 yang
+  melebar ke ~71,5 saat bergerak (fokus agent tetap sempit), napas +
+  jeda mikro di lobi lift, mata ke indikator lalu pintu di kabin.
+  Audit: `node scripts/audit-pov-walk.mjs` (setelah build).

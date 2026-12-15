@@ -3233,11 +3233,11 @@ const VIEWS = {
   taman: { pos: [2, 82, -158], tgt: [-2, 0, -56], fov: 52 },
   semua: { pos: [88, 62, 122], tgt: [-4, 12, -6], fov: 46 },
   // L1: di dalam ruangan dekat lounge/pintu masuk, setinggi mata berdiri
-  l1: { pos: [3.4, 2.9, -7.2], tgt: [-6.0, 1.6, -28], fov: 62, floor: 0 },
+  l1: { pos: [3.4, 2.9, -7.2], tgt: [-6.0, 1.6, -28], fov: 68, floor: 0 },
   // L2-L4: baru keluar lift di timur, memandang melintasi ruangan
-  l2: { pos: [10.2, floorEyeY(1), -13.1], tgt: [-20, FH + 2, -26], fov: 62, floor: 1 },
-  l3: { pos: [10.2, floorEyeY(2), -13.1], tgt: [-20, FH * 2 + 2, -26], fov: 62, floor: 2 },
-  l4: { pos: [10.2, floorEyeY(3), -13.1], tgt: [-20, FH * 3 + 2, -26], fov: 62, floor: 3 },
+  l2: { pos: [10.2, floorEyeY(1), -13.1], tgt: [-20, FH + 2, -26], fov: 68, floor: 1 },
+  l3: { pos: [10.2, floorEyeY(2), -13.1], tgt: [-20, FH * 2 + 2, -26], fov: 68, floor: 2 },
+  l4: { pos: [10.2, floorEyeY(3), -13.1], tgt: [-20, FH * 3 + 2, -26], fov: 68, floor: 3 },
 };
 let camAnim = null;
 let animSpeed = 1;
@@ -3307,7 +3307,7 @@ function buildPovAnim(keys, fov, onDone) {
   }
   const ds = len / N;
   const vel = new Array(N + 1).fill(0);
-  const accelAt = i => (lim[i] > 12 ? 36 : 11);
+  const accelAt = i => (lim[i] > 12 ? 36 : 6.2);   // akselerasi orang jalan
   for (let i = 1; i <= N; i++)                            // maju: batas akselerasi
     vel[i] = Math.min(lim[i], Math.sqrt(vel[i - 1] ** 2 + 2 * accelAt(i) * ds));
   vel[N] = 0;
@@ -3326,6 +3326,40 @@ function buildPovAnim(keys, fov, onDone) {
     times.push(times[i - 1] + ds / v);
   }
   const dur = Math.max(0.9, times[N]);
+  // fase gait dari JARAK tempuh: panjang langkah memendek saat pelan
+  // (mendekati pintu/berhenti), frekuensi langkah tetap manusiawi ~1,85/dtk.
+  // Satu siklus gait = 2 langkah = 2π: bob vertikal 2x, sway lateral 1x.
+  const gaitPhase = [0];
+  for (let i = 1; i <= N; i++) {
+    const vAvg = (vel[i] + vel[i - 1]) / 2;
+    const stepLen = THREE.MathUtils.clamp(vAvg / 1.85, 1.7, 5.2);
+    gaitPhase.push(gaitPhase[i - 1] + Math.PI * ds / stepLen);
+  }
+  // lirikan halus: saat jalan, kepala sesekali menoleh ke titik menarik
+  // terdekat di depan (pintu, papan pipeline, lift, CAFE) lalu kembali.
+  const INTEREST = [
+    new THREE.Vector3(-8, 2.6, -6),     // pintu utama
+    new THREE.Vector3(-8, 3.9, -33),    // papan pipeline L1
+    new THREE.Vector3(16, 3.4, -13.1),  // pintu lift
+    new THREE.Vector3(-58, 5, 4),       // CAFE
+    new THREE.Vector3(-18, 2.6, -26),   // baris meja agent
+  ];
+  const glances = [];
+  if (!REDUCED_MOTION) for (const ip of INTEREST) {
+    let bi = -1, bd = 1e9;
+    for (let i = 0; i <= N; i++) {
+      const d = pos[i].distanceTo(ip);
+      if (d < bd) { bd = d; bi = i; }
+    }
+    if (bi < 4 || bd < 7 || bd > 34) continue;
+    const tan = pos[Math.min(N, bi + 2)].clone().sub(pos[bi]).normalize();
+    const toIp = ip.clone().sub(pos[Math.max(0, bi - 6)]).normalize();
+    if (tan.dot(toIp) < 0.15) continue;               // hanya yang di depan
+    const sStar = bi * ds;
+    if (glances.some(g => Math.abs(g.s - sStar) < 20)) continue;
+    glances.push({ s: sStar, p: ip });
+    if (glances.length >= 3) break;
+  }
   const destTgt = keys[keys.length - 1].t.clone();
   const fromTgt = controls.target.clone();
   const lookDir = destTgt.clone().sub(camera.position).normalize();
@@ -3344,20 +3378,51 @@ function buildPovAnim(keys, fov, onDone) {
       + (k3 - k2) * span * vel[i];
     curve.getPointAt(Math.min(1, s / len), outPos);
     const v = vel[i - 1] + (vel[i] - vel[i - 1]) * k;
-    // head-bob sangat halus saat jalan di dalam gedung
     const inB = outPos.x > -33 && outPos.x < 25 && outPos.z > -35 && outPos.z < -4;
-    if (!REDUCED_MOTION && inB && v > 0.6)
-      outPos.y += Math.sin(s * 2.05) * 0.04 * Math.min(1, v / 6);
-    // look-ahead: pandang titik di depan kurva, blend ke target akhir
-    const aheadS = Math.min(len, s + THREE.MathUtils.clamp(v * 1.6, 11, 46));
+    // ---- gait orang berjalan: bob 2x + sway 1x per siklus, roll mengikuti.
+    // Hanya saat benar-benar jalan setinggi mata (bukan terbang eksterior,
+    // bukan di kabin lift); amplitudo diskalakan kecepatan, hilang saat diam.
+    const eyeMod = ((outPos.y % FH) + FH) % FH;
+    const atEye = Math.abs(eyeMod - EYE) < 1.25 || outPos.y < 4.6;
+    const speedF = THREE.MathUtils.smoothstep(v, 0.7, 3.2)
+      * (1 - THREE.MathUtils.smoothstep(v, 11, 17));
+    const walk = (!REDUCED_MOTION && atEye) ? speedF : 0;
+    const phi = gaitPhase[i - 1] + (gaitPhase[i] - gaitPhase[i - 1]) * k;
+    const bobAmp = 0.085 * walk * Math.min(1, 0.35 + v / 8);
+    const bob = -Math.cos(2 * phi) * bobAmp;              // naik-turun tiap langkah
+    const sway = Math.sin(phi) * 0.065 * walk;            // badan bergeser kiri-kanan
+    const roll = Math.sin(phi) * 0.011 * walk;            // miring halus ~0,6°
+    if (walk > 0.001) {
+      const tan = curve.getTangentAt(Math.min(1, s / len));
+      const lat = Math.hypot(tan.x, tan.z) || 1;
+      outPos.x += (-tan.z / lat) * sway;
+      outPos.z += (tan.x / lat) * sway;
+      outPos.y += bob;
+    }
+    // kepala mendahului badan: pandangan menoleh ke arah belokan/pintu
+    // lebih dulu (look-ahead lebih jauh + geser mengikuti tangent depan),
+    // badan menyusul lewat kurva. Blend ke target akhir di ujung.
+    const aheadS = Math.min(len, s + THREE.MathUtils.clamp(v * 1.9, 13, 52));
     const ahead = curve.getPointAt(Math.min(1, aheadS / len));
+    if (walk > 0.01 && aheadS < len) {
+      const tanNow = curve.getTangentAt(Math.min(1, s / len));
+      const tanAhead = curve.getTangentAt(Math.min(1, aheadS / len));
+      const turn = tanNow.angleTo(tanAhead);
+      ahead.addScaledVector(tanAhead, turn * 7 * walk);   // toleh ke arah belok
+    }
     ahead.y -= inB ? 0.35 : 0;
+    // lirikan sesekali ke titik menarik (jendela gaussian di sepanjang rute)
+    if (walk > 0.01) for (const g of glances) {
+      const w = 0.34 * walk * Math.exp(-(((s - (g.s - 7)) / 7.5) ** 2));
+      if (w > 0.01) ahead.lerp(g.p, w);
+    }
     const endBlend = THREE.MathUtils.smoothstep(s / len, 0.82, 1);
     ahead.lerp(destTgt, endBlend);
     const startBlend = 1 - THREE.MathUtils.smoothstep(s / len, 0, 0.1);
     ahead.lerp(fromTgt, startBlend * 0.85);
+    ahead.y += bob * 0.45;      // kepala mengkompensasi sebagian bob (tidak kaku)
     outTgt.copy(ahead);
-    return { s, v };
+    return { s, v, bob, sway, roll, walk };
   }
   return { t: 0, dur, len, sample, fromF: camera.fov, toF: fov, onDone,
            dir: curDir, destTgt };
@@ -3485,7 +3550,7 @@ function advanceJourney() {
   journey.t = 0; journey.phase = null;
   if (step.type === 'walk') {
     const pts = [camera.position.clone(), ...step.pts];
-    flyKeys(pointsToKeys(pts, step.tgt), step.fov || 58, false, 1.7, () => {
+    flyKeys(pointsToKeys(pts, step.tgt), step.fov || 68, false, 1.7, () => {
       if (journey) { journey.i++; advanceJourney(); }
     });
   }
@@ -3507,8 +3572,13 @@ function liftRideStep(dt, withCamera) {
   liftState.dir = Math.sign(j.toY - j.fromY) || 0;
   applyLift();
   if (withCamera) {
-    camera.position.set(LIFT.x - 8, EYE + liftState.y, LIFT.z - 20);
-    // target pandangan diatur updateJourney (menghadap pintu kabin)
+    // di kabin: bob langkah berhenti, hanya ayunan kabin sangat halus
+    const swayK = REDUCED_MOTION ? 0 : 1;
+    camera.position.set(
+      LIFT.x - 8 + Math.sin(j.t * 0.9) * 0.016 * swayK,
+      EYE + liftState.y + Math.sin(j.t * 1.7) * 0.008 * swayK,
+      LIFT.z - 20 + Math.cos(j.t * 0.7) * 0.013 * swayK);
+    // target pandangan diatur updateJourney (indikator -> pintu kabin)
   }
   if (u >= 1) {
     liftState.floor = Math.round(liftState.y / FH);
@@ -3524,6 +3594,25 @@ function updateJourney(rawDt) {
   if (!step || step.type === 'walk') return;              // walk via camAnim
   const dt = Math.min(rawDt, 0.1) * animSpeed;
   if (step.type === 'call') {
+    // menunggu di lobi seperti orang: napas halus, mata ke indikator
+    // lalu turun ke pintu saat membuka, jeda mikro sebelum melangkah masuk
+    if (!journey.basePos) {
+      journey.basePos = camera.position.clone();
+      journey.waitT = 0;
+      journey.lookTgt = controls.target.clone();
+    }
+    journey.waitT += dt;
+    if (!REDUCED_MOTION) {
+      camera.position.set(
+        journey.basePos.x + Math.sin(journey.waitT * 0.55) * 0.02,
+        journey.basePos.y + Math.sin(journey.waitT * 1.35) * 0.022,   // napas
+        journey.basePos.z + Math.cos(journey.waitT * 0.45) * 0.016);
+    }
+    const indY = step.floor * FH + 5.55;
+    const wantLook = new THREE.Vector3(16.5,
+      THREE.MathUtils.lerp(indY, step.floor * FH + 2.5, liftState.door), -13.1);
+    journey.lookTgt.lerp(wantLook, 1 - Math.exp(-dt * 2.2));
+    controls.target.copy(journey.lookTgt);
     // panggil kabin ke lantai step.floor lalu buka pintu
     if (!journey.phase) {
       journey.phase = Math.abs(liftState.y - step.floor * FH) < 0.06
@@ -3537,8 +3626,11 @@ function updateJourney(rawDt) {
       }
     } else if (journey.phase === 'ride-empty') {
       if (liftRideStep(dt, false)) journey.phase = 'door-open';
+    } else if (journey.phase === 'settle') {
+      journey.t += dt;
+      if (journey.t > 0.32) { journey.i++; advanceJourney(); }
     } else if (liftDoorStep(dt, 1)) {
-      journey.i++; advanceJourney();
+      journey.phase = 'settle'; journey.t = 0;   // jeda natural sebelum masuk
     }
   } else if (step.type === 'ride') {
     // kamera di kabin: berbalik menghadap pintu (seperti penumpang) sambil
@@ -3556,9 +3648,16 @@ function updateJourney(rawDt) {
       const stepA = THREE.MathUtils.clamp(diff, -1.15 * dt, 1.15 * dt);
       journey.lookAngle += stepA;
       const eyeY = EYE + liftState.y;
+      // mata penumpang: ke indikator saat pintu menutup/awal naik,
+      // turun ke pintu saat tiba dan pintu membuka
+      const toIndicator = journey.phase === 'door-close'
+        || (journey.phase === 'ride-cam' && journey.t / Math.max(0.1, journey.dur) < 0.3);
+      const wantPitch = toIndicator ? 2.35 : -0.3;
+      journey.lookPitch = (journey.lookPitch ?? -0.3)
+        + (wantPitch - (journey.lookPitch ?? -0.3)) * (1 - Math.exp(-dt * 2.0));
       controls.target.set(
         camera.position.x + Math.cos(journey.lookAngle) * 12,
-        eyeY - 0.3,
+        eyeY + journey.lookPitch,
         camera.position.z + Math.sin(journey.lookAngle) * 12);
     }
     if (journey.phase === 'door-close') {
@@ -3569,8 +3668,11 @@ function updateJourney(rawDt) {
       }
     } else if (journey.phase === 'ride-cam') {
       if (liftRideStep(dt, true)) journey.phase = 'door-open';
+    } else if (journey.phase === 'settle') {
+      journey.t += dt;
+      if (journey.t > 0.28) { journey.i++; advanceJourney(); }
     } else if (liftDoorStep(dt, 1)) {
-      journey.i++; advanceJourney();
+      journey.phase = 'settle'; journey.t = 0;   // jeda mikro sebelum keluar
     }
   }
 }
@@ -3584,13 +3686,13 @@ function buildLiftJourney(fromFloor, toFloor, destPos, destTgt, fov, inCabin) {
     const startFloor = fromFloor === null ? 0 : fromFloor;
     if (fromFloor === null) {
       steps.push({ type: 'walk', pts: enterBuildingPoints(),
-                   tgt: new THREE.Vector3(24, EYE, LIFT.z - 20), fov: 58 });
+                   tgt: new THREE.Vector3(24, EYE, LIFT.z - 20), fov: 68 });
     } else {
       steps.push({ type: 'walk', pts: [lobbyWorld(fromFloor)],
-                   tgt: new THREE.Vector3(24, floorEyeY(fromFloor), LIFT.z - 20), fov: 58 });
+                   tgt: new THREE.Vector3(24, floorEyeY(fromFloor), LIFT.z - 20), fov: 68 });
     }
     steps.push({ type: 'call', floor: startFloor });
-    steps.push({ type: 'walk', pts: [cabinWorld(startFloor)], tgt: eastView(startFloor), fov: 58 });
+    steps.push({ type: 'walk', pts: [cabinWorld(startFloor)], tgt: eastView(startFloor), fov: 68 });
     steps.push({ type: 'ride', floor: targetFloor });
   }
   if (toFloor === null) {
@@ -3666,11 +3768,11 @@ window.__povMetrics = (fromName, toName) => {
     to.floor !== undefined ? to.floor : null, V3(from.pos), V3(to.pos));
   const anim = buildPovAnim(pointsToKeys(pts, V3(to.tgt)), to.fov, null);
   const dt = 1 / 60, N = Math.round(anim.dur / dt);
-  const pos = [], dirs = [];
+  const pos = [], dirs = [], infos = [];
   const dir = V3(from.tgt).sub(V3(from.pos)).normalize();
   for (let i = 0; i <= N; i++) {
     const p = new THREE.Vector3(), g = new THREE.Vector3();
-    anim.sample(Math.min(anim.dur, i * dt), p, g);
+    infos.push(anim.sample(Math.min(anim.dur, i * dt), p, g));
     const want = g.clone().sub(p).normalize();
     const ang = dir.angleTo(want);
     const step = Math.min(ang * (1 - Math.exp(-dt * 2.1)), THREE.MathUtils.degToRad(70) * dt);
@@ -3692,7 +3794,11 @@ window.__povMetrics = (fromName, toName) => {
     jerkP95: Math.round(q(jerk, .95)), jerkMax: Math.round(Math.max(...jerk)),
     angP95: Math.round(q(angV, .95)), angMax: Math.round(Math.max(...angV)),
     eyeMin: eyes.length ? +Math.min(...eyes).toFixed(2) : null,
-    eyeMax: eyes.length ? +Math.max(...eyes).toFixed(2) : null };
+    eyeMax: eyes.length ? +Math.max(...eyes).toFixed(2) : null,
+    bobP2P: +(Math.max(...infos.map(x => x.bob)) - Math.min(...infos.map(x => x.bob))).toFixed(3),
+    swayP2P: +(Math.max(...infos.map(x => x.sway)) - Math.min(...infos.map(x => x.sway))).toFixed(3),
+    rollMaxDeg: +(Math.max(...infos.map(x => Math.abs(x.roll))) * 180 / Math.PI).toFixed(2),
+    walkFrac: +(infos.filter(x => x.walk > 0.5).length / infos.length).toFixed(2) };
 };
 window.__planRoute = (fromName, toName) => {
   const from = VIEWS[fromName], to = VIEWS[toName];
@@ -4019,6 +4125,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 const clock = new THREE.Clock();
+let camRoll = 0;   // roll gait saat ini, diterapkan setelah controls.update()
 let frames = 0;
 let fpsFrames = 0, fpsTime = 0;   // meter FPS pengaturan
 function tick() {
@@ -4032,7 +4139,8 @@ function tick() {
     camAnim.t += Math.min(rawDt, 0.1) * animSpeed;
     const anim = camAnim;
     const tgt = new THREE.Vector3();
-    anim.sample(Math.min(anim.t, anim.dur), camera.position, tgt);
+    const info = anim.sample(Math.min(anim.t, anim.dur), camera.position, tgt);
+    camRoll = info.roll || 0;
     // smoothing arah pandang + cap kecepatan sudut (anti snap)
     const want = tgt.clone().sub(camera.position);
     const dist = Math.max(4, want.length());
@@ -4045,7 +4153,10 @@ function tick() {
     controls.target.copy(camera.position).addScaledVector(anim.dir, dist);
     const ft = Math.min(1, anim.t / anim.dur);
     const fe = ft * ft * (3 - 2 * ft);                    // FOV gradual terease
-    camera.fov = anim.fromF + (anim.toF - anim.fromF) * fe;
+    // FOV manusiawi: basis tujuan (68 jalan / 50 fokus agent / 46 eksterior)
+    // + sedikit melebar saat badan bergerak, menyempit lagi saat berhenti
+    camera.fov = anim.fromF + (anim.toF - anim.fromF) * fe + (info.walk || 0) * 3.5;
+    camera.near = (info.walk || 0) > 0.05 ? 0.08 : (interiorFloor !== null ? 0.1 : 0.5);
     camera.updateProjectionMatrix();
     if (window.__routeLog) window.__routeLog.push(
       camera.position.toArray().map(n => Math.round(n * 10) / 10));
@@ -4076,6 +4187,8 @@ function tick() {
       leaf.m.position[leaf.axis] = leaf.closed + (leaf.open - leaf.closed) * k;
   }
   controls.update();
+  if (!camAnim) camRoll *= Math.max(0, 1 - rawDt * 5);  // roll reda saat diam
+  if (Math.abs(camRoll) > 1e-5) camera.rotateZ(camRoll);   // miring badan mengikuti sway
   if (interiorFloor !== null && !camAnim) {
     // jaga kamera + target orbit tetap di dalam ruangan lantai yang dimasuki
     const y0 = interiorFloor * FH;
