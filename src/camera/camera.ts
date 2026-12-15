@@ -18,11 +18,11 @@ const VIEWS = {
   taman: { pos: [2, 82, -158], tgt: [-2, 0, -56], fov: 52 },
   semua: { pos: [88, 62, 122], tgt: [-4, 12, -6], fov: 46 },
   // L1: di dalam ruangan dekat lounge/pintu masuk, setinggi mata berdiri
-  l1: { pos: [3.4, 2.9, -7.2], tgt: [-6.0, 1.6, -28], fov: 68, floor: 0 },
+  l1: { pos: [-2.5, 2.9, -8.2], tgt: [-18, 1.6, -26], fov: 68, floor: 0 }, // lokal (5,5,11,8) memandang lounge+meja agent
   // L2-L4: baru keluar lift di timur, memandang melintasi ruangan
-  l2: { pos: [10.2, floorEyeY(1), -13.1], tgt: [-20, FH + 2, -26], fov: 68, floor: 1 },
-  l3: { pos: [10.2, floorEyeY(2), -13.1], tgt: [-20, FH * 2 + 2, -26], fov: 68, floor: 2 },
-  l4: { pos: [10.2, floorEyeY(3), -13.1], tgt: [-20, FH * 3 + 2, -26], fov: 68, floor: 3 },
+  l2: { pos: [1, floorEyeY(1), -14.2], tgt: [-24, FH + 2, -26], fov: 68, floor: 1 },
+  l3: { pos: [1, floorEyeY(2), -14.2], tgt: [-24, FH * 2 + 2, -26], fov: 68, floor: 2 },
+  l4: { pos: [1, floorEyeY(3), -12.6], tgt: [-24, FH * 3 + 2, -26], fov: 68, floor: 3 },
 };
 ctx.camAnim = null;
 ctx.animSpeed = 1;
@@ -265,14 +265,14 @@ function enterBuildingPoints() {
   return [
     new THREE.Vector3(-8, 3.8, 7),        // di depan pintu utama
     W(0, EYE, 14),                        // lewat pintu utama
-    W(0, EYE, 10.2),                      // baru masuk, di lobi L1
-    W(8, EYE, 7.2),                       // lorong selatan L1 (bebas meja/lounge)
+    W(3.4, EYE, 10.6),                    // lobi L1, timur resepsionis
+    W(8, EYE, 4.8),                       // koridor depan baris meja, bebas studio/board
     ...roomToLiftPoints(0),
   ];
 }
 function exitBuildingPoints() {
   return [
-    W(8, EYE, 7.2), W(0, EYE, 10.2), W(0, EYE, 14),
+    W(8, EYE, 4.8), W(3.4, EYE, 10.6), W(0, EYE, 14),
     new THREE.Vector3(-8, 4.2, 9),        // sudah di luar, di plaza
   ];
 }
@@ -301,7 +301,7 @@ function buildRoute(fromFloor, toFloor, startPos, destPos) {
     pts.push(...liftPoints(fromFloor, toFloor));
     pts.push(...liftToRoomPoints(toFloor));
   }
-  if (toFloor === 0 && fromFloor !== 0) pts.push(W(13, EYE, 7.8));
+  if (toFloor === 0 && fromFloor !== 0) pts.push(W(13, EYE, 4.8));
   pts.push(destPos.clone());
   return pts;
 }

@@ -21,9 +21,9 @@ function drawPipeline() {
   // header editor
   g.fillStyle = '#141c26'; g.fillRect(0, 0, W, 40);
   g.fillStyle = '#f0c98a'; g.font = '700 24px "Segoe UI", system-ui, sans-serif';
-  g.textAlign = 'left'; g.fillText('Pipeline Konten', 22, 29);
+  g.textAlign = 'left'; g.fillText('Content Production Pipeline', 22, 29);
   g.fillStyle = 'rgba(245,239,226,.6)'; g.font = '500 21px "Segoe UI", system-ui, sans-serif';
-  g.fillText('Brief → QA → Human Approval → Publish → Analytics', 252, 29);
+  g.fillText('QA = tahap wajib ✓ · Human Approval dulu!', 560, 29);
   g.fillStyle = '#3cb86a'; g.beginPath(); g.arc(W - 150, 20, 8, 0, Math.PI * 2); g.fill();
   g.fillStyle = 'rgba(245,239,226,.85)'; g.font = '600 21px "Segoe UI", system-ui, sans-serif';
   g.fillText('Active', W - 132, 28);
@@ -77,13 +77,13 @@ function drawPipeline() {
 }
 drawPipeline();
 {
-  const frame = box(39.2, 5.5, 0.22, mullMat, 0, 3.95, -13.22, interior);
+  const frame = box(24.6, 5.5, 0.22, mullMat, 2.5, 3.95, -13.22, interior); // board 19x4,28 di space, diskalakan ke dinding rebuild
   frame.castShadow = false;
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(38.6, 5.14),
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(24, 5.14),
     new THREE.MeshStandardMaterial({ map: pipeTex, emissive: 0xffffff, emissiveMap: pipeTex, emissiveIntensity: 0.38, roughness: 0.6 }));
-  board.position.set(0, 3.95, -13.09); interior.add(board);
-  const strip = box(39.2, 0.14, 0.14,
-    M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 1.5 }), 0, 6.82, -13.15, interior);
+  board.position.set(2.5, 3.95, -13.09); interior.add(board);
+  const strip = box(24.6, 0.22, 0.14,
+    M(0xff6d5a, { emissive: 0xff6d5a, emissiveIntensity: 1.1 }), 2.5, 1.08, -13.15, interior); // strip coral di bawah board seperti space
   strip.castShadow = false;
 }
 

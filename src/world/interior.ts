@@ -31,9 +31,9 @@ const floorIn = new THREE.Mesh(new THREE.BoxGeometry(BW - 1.2, 0.24, BD - 1.2),
   new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.72 }));
 floorIn.position.y = 0.12; floorIn.receiveShadow = true; interior.add(floorIn);
 // karpet area kerja
-const rug = box(40, 0.07, 14.5, M(0x5d6d78, { roughness: 1 }), 0, 0.27, -2.4, interior);
+const rug = box(28, 0.07, 13, M(0xcfe0ea, { roughness: 1 }), 3, 0.27, -1.7, interior); // karpet zona kerja biru muda seperti space
 rug.castShadow = false;
-box(40.6, 0.05, 15.1, M(0xc9a86a, { roughness: 1 }), 0, 0.245, -2.4, interior).castShadow = false;
+box(28, 0.09, 0.5, M(0xff8a3d, { roughness: 1 }), 3, 0.28, 4.9, interior).castShadow = false; // strip oranye tepi depan karpet
 // plafon terang off-white + panel akustik + strip lampu linear + balok kayu muda
 box(BW - 1.2, 0.18, BD - 1.2, new THREE.MeshBasicMaterial({ color: 0xf6ecd8 }), 0, FH - 0.09, 0, interior).castShadow = false;
 const acousticMats = [0xe7dbc2, 0xd9e2d0, 0xefe3cb].map(c => new THREE.MeshBasicMaterial({ color: c }));
@@ -100,83 +100,178 @@ function plantIn(x, z, s = 1, parent = interior) {
 plantIn(-21.5, 12, 1.45); plantIn(21.5, 12, 1.45);
 plantIn(-21.8, -11.5, 1.2); plantIn(21.8, -11.5, 1.2);
 plantIn(-14.5, 12.3, 0.85);   // di antara resepsionis & meeting, tidak menghalangi pintu/kamera
-// resepsionis dekat pintu (kiri jalur masuk, tidak menghalangi pintu)
-{
-  const rec = new THREE.Group(); rec.position.set(-9.5, 0.24, 10.6); interior.add(rec);
-  box(7.2, 1.55, 1.7, M(0x33424f, { roughness: 0.55 }), 0, 0.78, 0, rec);
-  box(7.6, 0.22, 2.0, M(0xc9a86a, { roughness: 0.6 }), 0, 1.66, 0, rec);
-  for (let i = 0; i < 7; i++) box(0.28, 1.3, 0.12, M(0xc9a86a), -3 + i, 0.78, 0.9, rec).castShadow = false;
-  const recSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.72),
-    new THREE.MeshStandardMaterial({ map: signTexture('RESEPSIONIS', { w: 1024, h: 160, font: 92, bg: '#26313d', spacing: 14 }), roughness: 0.5 }));
-  recSign.position.set(0, 0.82, 0.98); rec.add(recSign);
-  box(1.5, 0.95, 0.12, mullMat, -2.2, 2.35, -0.35, rec);
-  box(1.34, 0.8, 0.06, M(0xbfe3f2, { emissive: 0x7fc4de, emissiveIntensity: 0.55 }), -2.2, 2.35, -0.27, rec).castShadow = false;
-  cyl(0.3, 0.24, 0.5, M(0xb4653f), 2.6, 2.0, 0, rec);
-  const sprig = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 9), M(0x5da355, { flatShading: true, roughness: 1 }));
-  sprig.position.set(2.6, 2.62, 0); sprig.castShadow = true; rec.add(sprig);
+// ---------- helper furnitur bersama (dipakai L1-L4, layout meniru space) ----------
+const glassInMat = M(0xbfe3f5, { roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.28, depthWrite: false });
+function glassWall(parent, x, z, len, ry, h = 5.9) {
+  const g = new THREE.Group(); g.position.set(x, 0.24, z); g.rotation.y = ry; parent.add(g);
+  const pane = box(len, h, 0.12, glassInMat, 0, h / 2, 0, g); pane.castShadow = false;
+  box(len, 0.22, 0.2, mullMat, 0, h + 0.05, 0, g);
+  box(len, 0.16, 0.18, mullMat, 0, 0.08, 0, g);
+  for (const dx of [-len / 2, 0, len / 2]) box(0.2, h, 0.2, mullMat, dx, h / 2, 0, g);
+  return g;
 }
-// ruang meeting kaca (depan-kiri), pintu celah menghadap jalur
-{
-  const meet = new THREE.Group(); meet.position.set(-18.2, 0.24, 9.6); interior.add(meet);
-  const glassIn = M(0xa9cddd, { roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.28, depthWrite: false });
-  box(9.6, 0.09, 7.4, M(0x7a8b96, { roughness: 1 }), 0, 0.05, 0, meet).castShadow = false; // karpet meeting
-  const wallE = box(0.14, 5.7, 7.4, glassIn, 4.8, 2.85, 0, meet); wallE.castShadow = false;
-  const wallN = box(6.4, 5.7, 0.14, glassIn, -1.6, 2.85, -3.7, meet); wallN.castShadow = false; // celah pintu di kanan
-  for (const [fx, fz] of [[4.8, -3.7], [4.8, 3.7], [1.6, -3.7], [-4.8, -3.7]])
-    box(0.24, 5.8, 0.24, mullMat, fx, 2.9, fz, meet);
-  box(0.2, 0.24, 7.6, mullMat, 4.8, 5.78, 0, meet);
-  box(9.8, 0.24, 0.2, mullMat, 0, 5.78, -3.7, meet);
-  box(5.6, 0.22, 2.5, M(0x8a6a48, { roughness: 0.7 }), -0.6, 1.28, 0, meet);   // meja meeting
-  for (const dx of [-2.4, 1.2]) box(0.3, 1.2, 2.0, mullMat, dx, 0.6, 0, meet);
-  for (const [cx, cz, ry] of [[-2.6, -2.1, 0], [-0.6, -2.1, 0], [1.4, -2.1, 0],
-                              [-2.6, 2.1, Math.PI], [-0.6, 2.1, Math.PI], [1.4, 2.1, Math.PI]]) {
-    const ch = new THREE.Group(); ch.position.set(cx, 0, cz); ch.rotation.y = ry; meet.add(ch);
-    box(1.05, 0.16, 1.05, M(0x51606e), 0, 0.92, 0, ch);
-    box(1.05, 1.25, 0.16, M(0x51606e), 0, 1.6, 0.52, ch);
-    cyl(0.09, 0.09, 0.85, mullMat, 0, 0.45, 0, ch);
+function sofaUnit(parent, x, z, ry, w, color) {
+  // sofa standar space: dudukan + 2 bantalan krem, sandaran belakang (-z lokal), lengan samping
+  const g = new THREE.Group(); g.position.set(x, 0.24, z); g.rotation.y = ry; parent.add(g);
+  const mat = M(color, { roughness: 0.95 });
+  box(w, 1.0, 2.2, mat, 0, 0.82, 0, g);
+  box(w, 1.65, 0.6, mat, 0, 1.5, -1.05, g);
+  for (const dx of [-w / 2 - 0.32, w / 2 + 0.32]) box(0.7, 1.5, 2.7, mat, dx, 1.1, -0.1, g);
+  for (const dx of [-w / 4, w / 4]) box(w / 2 - 0.25, 0.4, 1.85, M(0xf7f0df, { roughness: 0.95 }), dx, 1.45, 0.08, g);
+  return g;
+}
+function simpleChair(parent, x, z, ry, color) {
+  const g = new THREE.Group(); g.position.set(x, 0.24, z); g.rotation.y = ry; parent.add(g);
+  const mat = M(color, { roughness: 0.92 });
+  box(1.15, 0.18, 1.15, mat, 0, 0.95, 0, g);
+  const back = box(1.15, 1.35, 0.16, mat, 0, 1.75, 0.56, g); back.rotation.x = 0.1;
+  cyl(0.09, 0.09, 0.88, mullMat, 0, 0.48, 0, g);
+  cyl(0.52, 0.58, 0.09, mullMat, 0, 0.06, 0, g);
+  return g;
+}
+function analyticsTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#16222e'; g.fillRect(0, 0, 1024, 512);
+  g.fillStyle = '#f5efe2'; g.font = '700 52px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'left';
+  g.fillText('ANALYTICS', 48, 82);
+  const cols = ['#2ea88a', '#f2b134', '#e85d9e', '#2f7fd0', '#5da85f', '#8b5cf6', '#ef4444'];
+  for (let i = 0; i < 7; i++) {
+    const h = 120 + ((i * 67) % 210);
+    g.fillStyle = cols[i]; g.fillRect(70 + i * 132, 452 - h, 82, h);
   }
-  const screen = box(3.4, 1.9, 0.14, mullMat, -4.55, 3.2, 0, meet);
-  screen.rotation.y = Math.PI / 2;
-  const screenFace = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 1.62),
-    M(0xdff2fa, { emissive: 0x9fd4ea, emissiveIntensity: 0.7 }));
-  screenFace.rotation.y = Math.PI / 2; screenFace.position.set(-4.45, 3.2, 0); meet.add(screenFace);
+  g.strokeStyle = 'rgba(245,239,226,.5)'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(48, 452); g.lineTo(976, 452); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
 }
-// lounge sofa (depan-kanan)
-{
-  const lounge = new THREE.Group(); lounge.position.set(17.6, 0.24, 10.2); interior.add(lounge);
-  box(9.4, 0.09, 6.4, M(0x8a6a58, { roughness: 1 }), 0, 0.05, 0, lounge).castShadow = false;
-  const sofaMat = M(0x3f6b6e, { roughness: 0.95 });
-  box(7.4, 1.05, 2.3, sofaMat, 0, 0.85, 1.9, lounge);                 // dudukan sofa utama
-  box(7.4, 1.7, 0.65, sofaMat, 0, 1.55, 3.05, lounge);                // sandaran
-  for (const dx of [-3.85, 3.85]) box(0.75, 1.55, 2.9, sofaMat, dx, 1.15, 2.0, lounge);
-  for (const dx of [-1.85, 1.85]) box(3.3, 0.42, 1.9, M(0x4c7d80, { roughness: 0.95 }), dx, 1.5, 1.75, lounge);
-  box(1.15, 1.15, 0.4, M(0xe8a13c, { roughness: 0.95 }), -2.6, 1.95, 2.55, lounge).rotation.z = 0.12;
-  box(1.15, 1.15, 0.4, M(0xd96a7b, { roughness: 0.95 }), 2.6, 1.95, 2.55, lounge).rotation.z = -0.1;
-  box(3.6, 0.2, 1.7, M(0x8a6a48, { roughness: 0.7 }), 0, 0.78, -0.6, lounge);  // meja kopi
-  for (const dx of [-1.5, 1.5]) box(0.24, 0.7, 1.3, mullMat, dx, 0.36, -0.6, lounge);
-  box(1.1, 0.14, 0.8, M(0xd96a7b), -0.7, 0.95, -0.6, lounge);                  // buku
-  cyl(0.32, 0.26, 0.55, M(0xb4653f), 0.9, 1.15, -0.6, lounge);
-  const sprig = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 9), M(0x5da355, { flatShading: true, roughness: 1 }));
-  sprig.position.set(0.9, 1.8, -0.6); sprig.castShadow = true; lounge.add(sprig);
-  cyl(0.08, 0.12, 4.3, mullMat, -5.1, 2.15, 2.6, lounge);                       // lampu lantai
-  const lshade = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.95, 20, 1, true),
-    M(0xf0c98a, { emissive: 0xffb45e, emissiveIntensity: 0.65, side: THREE.DoubleSide }));
-  lshade.position.set(-5.1, 4.55, 2.6); lounge.add(lshade);
+const analyticsTex = analyticsTexture();
+function analyticsScreen(parent, x, y, z, w, h, ry = 0) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
+  box(w + 0.35, h + 0.35, 0.18, mullMat, 0, 0, -0.08, g).castShadow = false;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: analyticsTex }));
+  scr.position.z = 0.06; g.add(scr); return g;
 }
-// rak buku sudut belakang + papan tulis samping
-for (const sx of [-1, 1]) {
-  const shelf = new THREE.Group(); shelf.position.set(sx * 21.6, 0.24, -6); shelf.rotation.y = sx * Math.PI / 2;
-  interior.add(shelf);
-  box(5.4, 5.4, 0.55, M(0x6e4f33, { roughness: 0.85 }), 0, 2.7, 0, shelf);
-  for (let r = 0; r < 3; r++) {
-    box(5.0, 0.14, 0.62, M(0x8a6a48), 0, 0.95 + r * 1.6, 0.06, shelf);
-    for (let i = 0; i < 9; i++) {
-      if (rnd() < 0.18) continue;
-      box(0.34, 0.85 + rnd() * 0.25, 0.42,
-        M(flowerCols[Math.floor(rnd() * 4)]), -2.15 + i * 0.52, 1.5 + r * 1.6, 0.1, shelf);
+function signBoard(parent, text, x, y, z, w, h, ry = 0, opts = {}) {
+  const tex = signTexture(text, { w: 1600, h: Math.round(1600 * h / w), font: 150, spacing: 16, ...opts });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: tex }));
+  m.position.set(x, y, z); m.rotation.y = ry; parent.add(m); return m;
+}
+function bookShelf(parent, x, z, ry, w, levels, perLevel, hgt = 3.8) {
+  const g = new THREE.Group(); g.position.set(x, 0.24, z); g.rotation.y = ry; parent.add(g);
+  box(w, hgt, 0.55, M(0x8a6844, { roughness: 0.85 }), 0, hgt / 2, -0.22, g);
+  const bookCols = [0xd64545, 0x2f7fd0, 0xf2b134, 0x5da85f, 0xe85d9e, 0x8b5cf6];
+  for (let r = 0; r < levels; r++) {
+    const yBase = 0.35 + r * (hgt - 0.5) / levels;
+    box(w - 0.25, 0.12, 0.75, M(0xa87f52, { roughness: 0.85 }), 0, yBase, 0.05, g);
+    for (let i = 0; i < perLevel; i++) {
+      if (rnd() < 0.06) continue;
+      const bw2 = (w - 0.7) / perLevel;
+      box(bw2 * 0.72, 0.62 + rnd() * 0.22, 0.48,
+        M(bookCols[(i + r * 3) % 6], { roughness: 0.9 }),
+        -w / 2 + 0.45 + i * bw2 + bw2 / 2, yBase + 0.45, 0.08, g).castShadow = false;
     }
   }
+  return g;
 }
+function counterUnit(parent, x, z, ry, w, topColor) {
+  const g = new THREE.Group(); g.position.set(x, 0.24, z); g.rotation.y = ry; parent.add(g);
+  box(w, 1.65, 1.5, M(0x22303a, { roughness: 0.6 }), 0, 0.83, 0, g);
+  box(w + 0.3, 0.2, 1.8, M(topColor, { roughness: 0.55 }), 0, 1.76, 0, g);
+  return g;
+}
+function coffeeTable(parent, x, z, w = 4.4) {
+  const g = new THREE.Group(); g.position.set(x, 0.24, z); parent.add(g);
+  box(w, 0.2, 2.0, M(0x8a6844, { roughness: 0.7 }), 0, 0.82, 0, g);
+  for (const dx of [-w / 2 + 0.4, w / 2 - 0.4]) box(0.28, 0.75, 1.6, mullMat, dx, 0.38, 0, g);
+  return g;
+}
+// ---------- L1 sama seperti space: ruang kaca Orchestrator kiri-belakang ----------
+glassWall(interior, -13.2, -7.7, 8.6, Math.PI / 2);
+glassWall(interior, -21.3, -3.4, 3.4, 0);
+glassWall(interior, -14.7, -3.4, 3.4, 0);
+box(3.4, 0.5, 0.24, mullMat, -18, 6.05, -3.4, interior); // ambang gelap di atas bukaan pintu
+{
+  const meet = new THREE.Group(); meet.position.set(-19.9, 0.24, -4.9); interior.add(meet);
+  box(4.6, 0.22, 2.3, M(0x8a6844, { roughness: 0.7 }), 0, 1.42, 0, meet);
+  for (const dx of [-1.9, 1.9]) box(0.32, 1.35, 1.9, mullMat, dx, 0.68, 0, meet);
+}
+sofaUnit(interior, -20.2, -11.2, 0, 4.6, 0x22303a);
+plantIn(-14.1, -11.9, 1.1);
+// ---------- studio produksi kanan-depan (green screen) ----------
+box(10.2, 0.08, 9.2, M(0x2b3944, { roughness: 1 }), 17.4, 0.27, 7.8, interior).castShadow = false;
+{
+  const gs = box(8.6, 4.9, 0.22, M(0x1fae54, { roughness: 0.9, emissive: 0x0d6e33, emissiveIntensity: 0.35 }), 17.4, 2.7, 12.5, interior);
+  gs.castShadow = false;
+  const slope = box(8.6, 0.1, 2.6, M(0x27c463, { roughness: 0.95 }), 17.4, 0.42, 11.1, interior);
+  slope.rotation.x = 0.22; slope.castShadow = false;
+  signBoard(interior, '● STUDIO PRODUKSI', 17.4, 5.85, 12.32, 7.6, 1.05, Math.PI);
+  // kamera tripod menghadap green screen
+  const cam = new THREE.Group(); cam.position.set(17.4, 0.24, 6.1); interior.add(cam);
+  box(1.15, 0.85, 1.7, M(0x22303a, { roughness: 0.5 }), 0, 2.6, 0, cam);
+  cyl(0.34, 0.42, 0.8, M(0x11181f, { roughness: 0.35 }), 0, 2.6, 1.15, cam).rotation.x = Math.PI / 2;
+  const rec = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8),
+    M(0xff3b30, { emissive: 0xff3b30, emissiveIntensity: 2.2 }));
+  rec.position.set(0.45, 3.15, 0.4); cam.add(rec);
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * Math.PI * 2 + 0.5;
+    const leg = cyl(0.055, 0.055, 2.6, mullMat, Math.cos(a) * 0.75, 1.1, Math.sin(a) * 0.75, cam);
+    leg.rotation.z = Math.cos(a) * 0.5; leg.rotation.x = -Math.sin(a) * 0.5;
+  }
+  // ring light + softbox
+  const ringLight = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.11, 10, 36),
+    M(0xffffff, { emissive: 0xfff3d6, emissiveIntensity: 1.8 }));
+  ringLight.position.set(14.4, 3.1, 6.6); ringLight.rotation.y = 0.5; interior.add(ringLight);
+  cyl(0.05, 0.05, 2.4, mullMat, 14.4, 1.35, 6.6, interior);
+  const soft = box(1.9, 2.4, 0.5, M(0xf7ecd2, { emissive: 0xffe2ae, emissiveIntensity: 0.85 }), 20.6, 3.3, 6.8, interior);
+  soft.rotation.y = -0.55; soft.rotation.x = 0.18;
+  cyl(0.05, 0.05, 2.3, mullMat, 20.6, 1.3, 6.8, interior);
+  // meja props + kotak kamera
+  box(4.4, 0.2, 1.7, M(0x8a6844, { roughness: 0.7 }), 20.7, 1.5, 10.9, interior);
+  for (const dx of [-1.9, 1.9]) box(0.3, 1.42, 1.4, mullMat, 20.7 + dx, 0.72, 10.9, interior);
+  [0x22303a, 0xd64545, 0x2f7fd0, 0xf2b134].forEach((c, i) =>
+    box(0.85, 0.7, 0.85, M(c, { roughness: 0.6 }), 19.3 + i * 0.95, 1.98, 10.9, interior));
+}
+// ---------- lounge kiri-depan: sofa oranye/teal berhadapan ----------
+box(11.6, 0.08, 8.2, M(0xffe3c2, { roughness: 1 }), -16.2, 0.27, 9.3, interior).castShadow = false;
+sofaUnit(interior, -16.4, 7.3, 0, 6.2, 0xff8a3d);
+sofaUnit(interior, -16.4, 11.6, Math.PI, 6.2, 0x2ea88a);
+coffeeTable(interior, -16.4, 9.5);
+cyl(0.17, 0.14, 0.42, M(0xffffff, { roughness: 0.5 }), -17.3, 1.32, 9.5, interior);
+cyl(0.17, 0.14, 0.42, M(0xe85d9e, { roughness: 0.5 }), -15.6, 1.32, 9.5, interior);
+plantIn(-21.9, 12.3, 1.4); plantIn(-10.7, 12.3, 1.25);
+// ---------- pantry kanan-belakang + 3 bangku bar ----------
+counterUnit(interior, 17.6, -12.4, 0, 8.4, 0xf2b134);
+box(1.3, 1.5, 1.1, M(0x22303a, { roughness: 0.45 }), 20.9, 2.62, -12.4, interior); // mesin kopi
+cyl(0.17, 0.14, 0.42, M(0xffffff, { roughness: 0.5 }), 19.6, 2.08, -12.3, interior);
+for (const sx of [15.2, 17.6, 20.0]) {
+  cyl(0.72, 0.72, 0.18, M(0x8a6844, { roughness: 0.7 }), sx, 1.85, -10.2, interior);
+  cyl(0.09, 0.09, 1.65, mullMat, sx, 0.95, -10.2, interior);
+  cyl(0.5, 0.56, 0.09, mullMat, sx, 0.3, -10.2, interior);
+}
+// rak server/render kanan-belakang, lampu status hijau
+for (const sz of [-10.7, -9.2]) {
+  box(1.5, 4.4, 1.25, M(0x2b3944, { roughness: 0.55 }), 22.6, 2.44, sz, interior);
+  for (let i = 0; i < 6; i++)
+    box(0.14, 0.14, 0.14, M(0x3cb86a, { emissive: 0x3cb86a, emissiveIntensity: 1.8 }),
+      21.82, 1.0 + i * 0.62, sz, interior).castShadow = false;
+}
+// ---------- resepsionis tengah-depan + papan logo ----------
+counterUnit(interior, -2.8, 11.0, 0, 7.0, 0xff8a3d);
+signBoard(interior, 'AI AGENT LIVING WORLD', -2.8, 3.1, 13.15, 8.6, 1.55, Math.PI);
+// rak buku vertikal + whiteboard ideation + tanaman pembatas
+bookShelf(interior, -11.9, 5.9, Math.PI / 2, 6.8, 3, 7, 3.6);
+{
+  const wb = new THREE.Group(); wb.position.set(12.1, 0.24, 8.6); wb.rotation.y = -Math.PI / 2; interior.add(wb);
+  box(5.4, 3.3, 0.16, mullMat, 0, 3.1, -0.06, wb).castShadow = false;
+  box(5.15, 3.05, 0.1, M(0xf4f0fb, { emissive: 0xd9ccf5, emissiveIntensity: 0.3, roughness: 0.4 }), 0, 3.1, 0.02, wb).castShadow = false;
+  signBoard(wb, 'IDEATION BOARD', 0, 4.15, 0.1, 4.6, 0.72, 0, { bg: '#8b5cf6' });
+  [0xf2b134, 0xe85d9e, 0x2ea88a, 0xff8a3d, 0x2f7fd0, 0x5da85f].forEach((c, i) =>
+    box(0.72, 0.72, 0.06, M(c, { roughness: 0.9 }), -1.9 + (i % 3) * 1.9, 3.15 - Math.floor(i / 3) * 1.15, 0.1, wb).castShadow = false);
+}
+plantIn(12.4, 3.2, 1.15); plantIn(-11, -11.9, 1.2); plantIn(11.6, -11.9, 1.2);
 
-  Object.assign(ctx, { interior, woodTexture, floorIn, rug, acousticMats, stripLightMat, pendantShade, plantIn });
+  Object.assign(ctx, { interior, woodTexture, floorIn, rug, acousticMats, stripLightMat, pendantShade, plantIn, glassWall, sofaUnit, simpleChair, analyticsScreen, signBoard, bookShelf, counterUnit, coffeeTable });
 }

@@ -6,16 +6,18 @@ export function buildAgents(ctx: WorldContext) {
   const { canvas, sky, M, cachedGeo, box, cyl, rnd, mullMat, plaza, ring, data, interior } = ctx;
 // ---------- 10 agent clone + meja kerja L1 ----------
 const AGENTS = [
-  { key: 'orchestrator', name: 'Orka',  role: 'Orchestrator', color: 0xf0c98a, skin: 0xe8b48c, hair: 0x2e2620, style: 'short', x: -16.8, z: -7.6 },
-  { key: 'research',     name: 'Nara',  role: 'Research',     color: 0x4a9fd8, skin: 0xc98a5e, hair: 0x1d1a17, style: 'bob',   x: -8.4,  z: -7.6 },
-  { key: 'ideation',     name: 'Kira',  role: 'Ideation',     color: 0xd96a7b, skin: 0xf0c8a0, hair: 0x5a3a22, style: 'cap',   x: 0,     z: -7.6 },
-  { key: 'scriptwriter', name: 'Dewi',  role: 'Scriptwriter', color: 0x9a7fd4, skin: 0xd9a06b, hair: 0x241c16, style: 'long',  x: 8.4,   z: -7.6 },
-  { key: 'visual',       name: 'Sinta', role: 'Visual',       color: 0xe87fa1, skin: 0xe8b48c, hair: 0x3a2418, style: 'bun',   x: 16.8,  z: -7.6 },
-  { key: 'video',        name: 'Raka',  role: 'Video',        color: 0xe87a3c, skin: 0xb87a4e, hair: 0x1d1a17, style: 'short', x: -16.8, z: 2.2 },
-  { key: 'optimizer',    name: 'Laras', role: 'Optimizer',    color: 0x3cb8a6, skin: 0xf0c8a0, hair: 0x2e2620, style: 'long',  x: -8.4,  z: 2.2 },
-  { key: 'publisher',    name: 'Bima',  role: 'Publisher',    color: 0x5d8fe8, skin: 0xc98a5e, hair: 0x241c16, style: 'beard', x: 0,     z: 2.2 },
-  { key: 'analytics',    name: 'Fajar', role: 'Analytics',    color: 0x6ab86a, skin: 0xd9a06b, hair: 0x1d1a17, style: 'cap',   x: 8.4,   z: 2.2 },
-  { key: 'qa',           name: 'Galih', role: 'QA',           color: 0xd8c95a, skin: 0xe8b48c, hair: 0x4a4a4a, style: 'glasses', x: 16.8, z: 2.2 },
+  // posisi & warna aksen sama seperti space: Orchestrator di ruang kaca kiri-belakang,
+  // baris belakang RESEARCH..VIDEO, baris depan OPTIMIZER..QA
+  { key: 'orchestrator', name: 'Orka',  role: 'Orchestrator', color: 0x22303a, skin: 0xe8b48c, hair: 0x2e2620, style: 'short', x: -17.5, z: -8.2 },
+  { key: 'research',     name: 'Nara',  role: 'Research',     color: 0x2ea88a, skin: 0xc98a5e, hair: 0x1d1a17, style: 'bob',   x: -8.4,  z: -5.2 },
+  { key: 'ideation',     name: 'Kira',  role: 'Ideation',     color: 0x8b5cf6, skin: 0xf0c8a0, hair: 0x5a3a22, style: 'cap',   x: -2.8,  z: -5.2 },
+  { key: 'scriptwriter', name: 'Dewi',  role: 'Scriptwriter', color: 0xf2b134, skin: 0xd9a06b, hair: 0x241c16, style: 'long',  x: 2.8,   z: -5.2 },
+  { key: 'visual',       name: 'Sinta', role: 'Visual',       color: 0xe85d9e, skin: 0xe8b48c, hair: 0x3a2418, style: 'bun',   x: 8.4,   z: -5.2 },
+  { key: 'video',        name: 'Raka',  role: 'Video',        color: 0xef4444, skin: 0xb87a4e, hair: 0x1d1a17, style: 'short', x: 14.0,  z: -5.2 },
+  { key: 'optimizer',    name: 'Laras', role: 'Optimizer',    color: 0x0ea5b7, skin: 0xf0c8a0, hair: 0x2e2620, style: 'long',  x: -8.4,  z: 1.6 },
+  { key: 'publisher',    name: 'Bima',  role: 'Publisher',    color: 0x2f7fd0, skin: 0xc98a5e, hair: 0x241c16, style: 'beard', x: -2.8,  z: 1.6 },
+  { key: 'analytics',    name: 'Fajar', role: 'Analytics',    color: 0x5da85f, skin: 0xd9a06b, hair: 0x1d1a17, style: 'cap',   x: 2.8,   z: 1.6 },
+  { key: 'qa',           name: 'Galih', role: 'QA',           color: 0xd64545, skin: 0xe8b48c, hair: 0x4a4a4a, style: 'glasses', x: 8.4, z: 1.6 },
 ];
 // pil status adopsi UI space: idle abu, working amber, waiting sky,
 // blocked/failed merah, review violet, done emerald
@@ -113,19 +115,19 @@ for (const agent of AGENTS) {
   interior.add(g);
   const accent = M(agent.color, { roughness: 0.6 });
   // meja: daun tepi membulat, kaki ramping miring, strip aksen warna agent
-  box(5.9, 0.2, 2.42, deskTopMat, 0, 1.58, -0.04, g);
-  const deskEdge = cyl(0.11, 0.11, 5.9, deskTopMat, 0, 1.58, 1.17, g);
+  box(4.4, 0.2, 2.42, deskTopMat, 0, 1.58, -0.04, g);
+  const deskEdge = cyl(0.11, 0.11, 4.4, deskTopMat, 0, 1.58, 1.17, g);
   deskEdge.rotation.z = Math.PI / 2;
-  for (const dx of [-2.95, 2.95]) blob(0.11, 0.11, 0.11, deskTopMat, dx, 1.58, 1.17, g);
-  box(5.5, 0.13, 0.1, accent, 0, 1.4, 1.24, g).castShadow = false;
-  for (const dx of [-2.62, 2.62]) for (const dz of [-0.95, 0.95]) {
+  for (const dx of [-2.2, 2.2]) blob(0.11, 0.11, 0.11, deskTopMat, dx, 1.58, 1.17, g);
+  box(4.15, 0.13, 0.1, accent, 0, 1.4, 1.24, g).castShadow = false;
+  for (const dx of [-1.95, 1.95]) for (const dz of [-0.95, 0.95]) {
     const leg = cyl(0.07, 0.09, 1.52, deskSideMat, dx, 0.76, dz, g);
     leg.rotation.z = dx > 0 ? 0.05 : -0.05;
     blob(0.13, 0.06, 0.13, deskSideMat, dx * 1.02, 0.05, dz, g);
   }
-  box(4.9, 0.62, 0.12, M(0x71808e, { roughness: 0.8 }), 0, 1.05, -1.08, g); // panel privasi ramping
+  box(3.7, 0.62, 0.12, M(0x71808e, { roughness: 0.8 }), 0, 1.05, -1.08, g); // panel privasi ramping
   // label nama+peran di muka meja (menghadap kamera/plaza)
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 0.87),
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8),
     new THREE.MeshStandardMaterial({ map: deskLabelTexture(agent), roughness: 0.55 }));
   label.position.set(0, 0.95, 1.02); g.add(label);
   // monitor bezel tipis + stand leher/alas oval, keyboard, mouse, mug, buku
@@ -141,11 +143,11 @@ for (const agent of AGENTS) {
   for (let r = 0; r < 3; r++)
     box(1.82, 0.03, 0.13, M(0xb9c2ca, { roughness: 0.7 }), 0, 1.79, 0.24 + r * 0.19, g).castShadow = false;
   blob(0.17, 0.1, 0.26, M(0x33424f, { roughness: 0.5 }), 1.32, 1.76, 0.42, g); // mouse
-  cyl(0.17, 0.14, 0.42, accent, 1.95, 1.9, 0.35, g);
+  cyl(0.17, 0.14, 0.42, accent, 1.68, 1.9, 0.35, g);
   const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 8, 16), accent);
-  mugHandle.position.set(2.14, 1.9, 0.35); g.add(mugHandle);
-  box(1.0, 0.12, 1.35, accent, -2.05, 1.75, 0.3, g).rotation.y = 0.22;
-  box(0.9, 0.05, 1.2, M(0xf5efe2, { roughness: 0.9 }), -2.05, 1.83, 0.3, g).rotation.y = 0.22;
+  mugHandle.position.set(1.87, 1.9, 0.35); g.add(mugHandle);
+  box(1.0, 0.12, 1.35, accent, -1.78, 1.75, 0.3, g).rotation.y = 0.22;
+  box(0.9, 0.05, 1.2, M(0xf5efe2, { roughness: 0.9 }), -1.78, 1.83, 0.3, g).rotation.y = 0.22;
   if (agent.key === 'visual' || agent.key === 'video') {
     const mon2 = box(1.72, 1.08, 0.06, mullMat, 2.08, 2.42, -0.52, g); mon2.rotation.y = -0.38;
     const scr2 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.96),

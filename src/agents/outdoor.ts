@@ -171,15 +171,20 @@ function refreshOutdoorUi() {
 }
 
 // --- jalur keluar: meja -> celah antar-meja -> koridor -> pintu -> plaza ---
-const ROW1_GAP = { orchestrator: -12.6, research: -4.2, ideation: 4.2, scriptwriter: 4.2, visual: 12.6 };
+const ROW1_GAP = { research: -5.6, ideation: 0, scriptwriter: 5.6, visual: 11.2, video: 11.2 };
 function insideRoute(agent) {
   const stand = P(agent.x - 8, 0.24, agent.z + 4.1 - 20);       // berdiri di belakang kursi
   const pts = [stand];
   let laneX = agent.x;
-  if (agent.z < 0) { laneX = ROW1_GAP[agent.key]; pts.push(P(laneX - 8, 0.24, stand.z)); }
-  pts.push(P(laneX - 8, 0.24, -12.4));                            // koridor selatan L1
-  pts.push(P(-8, 0.24, -12.4));                                   // sejajar pintu utama
-  pts.push(P(-8, 0.24, -8.5));                                    // lobi
+  if (agent.key === 'orchestrator') {
+    // keluar ruang kaca lewat bukaan pintunya (lokal x -19,6..-16,2, z=-3,4)
+    pts.push(P(-18 - 8, 0.24, -2.2 - 20));
+    laneX = -5.6;
+    pts.push(P(laneX - 8, 0.24, -2.2 - 20));
+  } else if (agent.z < 0) { laneX = ROW1_GAP[agent.key]; pts.push(P(laneX - 8, 0.24, stand.z)); }
+  pts.push(P(laneX - 8, 0.24, -13.8));                            // koridor L1 (lokal z=6,2)
+  pts.push(P(-4.6, 0.24, -13.8));                                 // lajur timur resepsionis
+  pts.push(P(-4.6, 0.24, -8.5));                                  // lobi
   pts.push(P(-8, 0.1, -5.2));                                     // lewat pintu geser
   pts.push(P(-8, 0.22, -1));                                      // plaza
   pts.push(P(-8, 0.22, 12));                                      // hub plaza
