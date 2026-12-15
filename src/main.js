@@ -206,7 +206,10 @@ for (let f = 0; f < FLOORS; f++) {
 }
 // plint keliling (bukan blok solid, agar interior L1 tidak terisi)
 for (const sz of [-1, 1]) box(BW + 1.6, 1.1, 1.2, M(0x9a8b72), 0, 0.55, sz * (BD / 2 + 0.2), office);
-for (const sx of [-1, 1]) box(1.2, 1.1, BD + 1.6, M(0x9a8b72), sx * (BW / 2 + 0.2), 0.55, 0, office);
+box(1.2, 1.1, BD + 1.6, M(0x9a8b72), -(BW / 2 + 0.2), 0.55, 0, office);
+// plint timur terputus di pintu lift (plint utuh menutup bawah pintu 1,1)
+box(1.2, 1.1, 20.0, M(0x9a8b72), BW / 2 + 0.2, 0.55, -4.8, office);
+box(1.2, 1.1, 6.1, M(0x9a8b72), BW / 2 + 0.2, 0.55, 11.75, office);
 // grup fasad depan per lantai: fasad lantai yang sedang dimasuki dibuka
 // (disembunyikan) agar interior terlihat; lantai lain tetap utuh
 const frontGroups = [];
@@ -1843,11 +1846,22 @@ for (const bz of [-10.5, -4.5, 1.5, 7.5, 12])
 // panel dinding belakang terang (di belakang papan pipeline) + slat kayu muda sisi
 box(BW - 1.4, FH - 0.4, 0.18, M(0xf1e7d0, { roughness: 0.95, emissive: 0xdcc9a4, emissiveIntensity: 0.14 }), 0, FH / 2, -BD / 2 + 0.72, interior).castShadow = false;
 for (const sx of [-1, 1]) {
-  box(0.14, FH - 0.5, BD - 1.6, M(0xefe3cb, { roughness: 0.95, emissive: 0xd8c49c, emissiveIntensity: 0.12 }),
-    sx * (BW / 2 - 0.66), FH / 2, 0, interior).castShadow = false;
-  for (let i = 0; i < 9; i++)
+  const panelMat = M(0xefe3cb, { roughness: 0.95, emissive: 0xd8c49c, emissiveIntensity: 0.12 });
+  if (sx < 0) {
+    box(0.14, FH - 0.5, BD - 1.6, panelMat, sx * (BW / 2 - 0.66), FH / 2, 0, interior).castShadow = false;
+  } else {
+    // panel timur BERBUKAAN pintu lift (z 5.15..8.65, di bawah y 4.95):
+    // panel solid lama menutup bukaan dinding sehingga POV menembus tembok
+    box(0.14, FH - 0.5, 18.35, panelMat, BW / 2 - 0.66, FH / 2, -4.03, interior).castShadow = false;
+    box(0.14, FH - 0.5, 4.55, panelMat, BW / 2 - 0.66, FH / 2, 10.93, interior).castShadow = false;
+    box(0.14, 1.8, 3.5, panelMat, BW / 2 - 0.66, 5.85, STAIR_DOOR_Z, interior).castShadow = false;
+  }
+  for (let i = 0; i < 9; i++) {
+    const sz = -11 + i * 2.75;
+    if (sx > 0 && Math.abs(sz - STAIR_DOOR_Z) < 2.3) continue;   // slat tidak menutup pintu lift
     box(0.16, FH - 0.7, 0.42, M(0xbf9a6c, { roughness: 0.9 }),
-      sx * (BW / 2 - 0.8), FH / 2, -11 + i * 2.75, interior).castShadow = false;
+      sx * (BW / 2 - 0.8), FH / 2, sz, interior).castShadow = false;
+  }
 }
 // lampu gantung + cahaya hangat interior
 const pendantShade = M(0x2e3c4a, { roughness: 0.45, metalness: 0.4 });
@@ -2827,12 +2841,14 @@ for (const { f, title, sub, accent } of UPPER_FLOORS) {
   }
   for (const bz of [-10.5, -4.5, 1.5, 7.5, 12])
     box(BW - 1.4, 0.26, 0.38, new THREE.MeshBasicMaterial({ color: 0xb99068 }), 0, FH - 0.3, bz, room).castShadow = false;
-  // panel dinding terang belakang + samping
+  // panel dinding terang belakang + samping (timur ber-bukaan pintu lift)
   box(BW - 1.4, FH - 0.4, 0.18, M(0xf1e7d0, { roughness: 0.95, emissive: 0xdcc9a4, emissiveIntensity: 0.14 }),
     0, FH / 2, -BD / 2 + 0.72, room).castShadow = false;
-  for (const sx of [-1, 1])
-    box(0.14, FH - 0.5, BD - 1.6, M(0xefe3cb, { roughness: 0.95, emissive: 0xd8c49c, emissiveIntensity: 0.12 }),
-      sx * (BW / 2 - 0.66), FH / 2, 0, room).castShadow = false;
+  const sidePanelMat = M(0xefe3cb, { roughness: 0.95, emissive: 0xd8c49c, emissiveIntensity: 0.12 });
+  box(0.14, FH - 0.5, BD - 1.6, sidePanelMat, -(BW / 2 - 0.66), FH / 2, 0, room).castShadow = false;
+  box(0.14, FH - 0.5, 18.35, sidePanelMat, BW / 2 - 0.66, FH / 2, -4.03, room).castShadow = false;
+  box(0.14, FH - 0.5, 4.55, sidePanelMat, BW / 2 - 0.66, FH / 2, 10.93, room).castShadow = false;
+  box(0.14, 1.8, 3.5, sidePanelMat, BW / 2 - 0.66, 5.85, STAIR_DOOR_Z, room).castShadow = false;
   // papan label lantai di dinding belakang + sign kecil dekat pintu lift
   const boardTex = signTexture(title + ' · ' + sub, { w: 1600, h: 220, font: 104, spacing: 10 });
   const board = new THREE.Mesh(new THREE.PlaneGeometry(17, 2.34),
@@ -2995,11 +3011,11 @@ function applyLift() {
       box(0.34, FH - 0.6, 0.24, mullMat, TX1 - 0.14, y, mz, shaft).castShadow = false;
     box(0.16, 0.16, TZ1 - TZ0 - 2, M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 1.2 }),
       TX1 - 0.55, f * FH + FH - 0.55, (TZ0 + TZ1) / 2, shaft).castShadow = false;
-    // lantai lobi lift tiap lantai (strip barat + utara, kabin lewat di tengah)
+    // lantai lobi lift tiap lantai rata lantai ruangan (+0.24)
     box(1.1, 0.3, TZ1 - TZ0 - 0.6, M(0xcbb691, { roughness: 0.85 }),
-      TX0 + 0.55, f * FH - 0.15 + (f === 0 ? 0.3 : 0), (TZ0 + TZ1) / 2, shaft);
+      TX0 + 0.55, f * FH + 0.09, (TZ0 + TZ1) / 2, shaft);
     box(TX1 - TX0 - 0.6, 0.3, 2.6, M(0xcbb691, { roughness: 0.85 }),
-      (TX0 + TX1) / 2, f * FH - 0.15 + (f === 0 ? 0.3 : 0), TZ0 + 1.55, shaft);
+      (TX0 + TX1) / 2, f * FH + 0.09, TZ0 + 1.55, shaft);
   }
   for (const rz of [4.15, 9.65])
     box(0.3, BH, 0.3, M(0x51606e, { roughness: 0.45, metalness: 0.5 }), TX1 - 0.75, BH / 2, rz, shaft);
@@ -3009,11 +3025,24 @@ function applyLift() {
     for (const dz of [-1.62, 1.62])
       box(0.5, 4.85, 0.36, mullMat, TX0 + 0.1, y0 + 2.42, LIFT.z + dz, shaft);
     box(0.5, 0.4, 3.6, mullMat, TX0 + 0.1, y0 + 4.78, LIFT.z, shaft);
+    // frame pintu di sisi ruangan: kusen menonjol dari panel dinding agar
+    // bukaan terbaca sebagai pintu lift, bukan lubang di tembok
+    const frameMat = M(0x8a6f4d, { roughness: 0.45, metalness: 0.35 });
+    for (const dz of [-1.58, 1.58])
+      box(0.34, 4.95, 0.42, frameMat, BW / 2 - 0.72, y0 + 2.48, LIFT.z + dz, shaft);
+    box(0.34, 0.46, 3.58, frameMat, BW / 2 - 0.72, y0 + 4.82, LIFT.z, shaft);
+    // vestibule pendek dinding->pintu shaft: dinding samping + plafon,
+    // ambang logam rata lantai menyambung ruangan ke kabin
+    for (const dz of [-1.68, 1.68])
+      box(0.72, 4.85, 0.22, wallMat, TX0 - 0.32, y0 + 2.42, LIFT.z + dz, shaft);
+    box(0.72, 0.22, 3.58, wallMat, TX0 - 0.32, y0 + 4.96, LIFT.z, shaft);
+    box(1.9, 0.09, 3.14, M(0x9aa7b1, { roughness: 0.35, metalness: 0.6 }),
+      TX0 + 0.28, y0 + 0.2, LIFT.z, shaft).castShadow = false;
     const leaves = [];
     for (const sz of [-1, 1]) {
       const leaf = new THREE.Group();
       leaf.position.set(TX0 + 0.18, y0, LIFT.z + sz * 0.78); shaft.add(leaf);
-      box(0.16, 4.55, 1.5, M(0xb9c4cc, { roughness: 0.35, metalness: 0.55 }), 0, 2.28, 0, leaf);
+      box(0.16, 4.9, 1.56, M(0xb9c4cc, { roughness: 0.35, metalness: 0.55 }), 0, 2.45, 0, leaf);
       box(0.2, 1.5, 0.9, shaftGlass, 0, 3.1, 0, leaf).castShadow = false;
       leaves.push({ m: leaf, closed: LIFT.z + sz * 0.78, open: LIFT.z + sz * 2.25 });
     }
@@ -3022,12 +3051,15 @@ function applyLift() {
     const indMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.78),
       new THREE.MeshStandardMaterial({ map: ind.t, emissive: 0xffffff, emissiveMap: ind.t, emissiveIntensity: 0.55, roughness: 0.6 }));
     indMesh.rotation.y = -Math.PI / 2;
-    indMesh.position.set(TX0 - 0.32, y0 + 5.45, LIFT.z); shaft.add(indMesh);
-    // panel tombol panggil di samping pintu
-    box(0.18, 1.15, 0.55, mullMat, TX0 - 0.28, y0 + 2.5, LIFT.z + 2.15, shaft);
+    indMesh.scale.set(0.82, 0.62, 1);
+    // di muka header frame pintu: terlihat dari titik tunggu lobi
+    box(0.14, 0.56, 2.2, mullMat, BW / 2 - 0.94, y0 + 4.82, LIFT.z, shaft);
+    indMesh.position.set(BW / 2 - 1.02, y0 + 4.82, LIFT.z); shaft.add(indMesh);
+    // panel tombol panggil di samping pintu, menempel muka panel ruangan
+    box(0.18, 1.15, 0.55, mullMat, BW / 2 - 0.76, y0 + 2.5, LIFT.z + 2.2, shaft);
     for (const dy of [0.26, -0.26]) {
       const btn = cyl(0.13, 0.13, 0.12,
-        M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 0.9 }), TX0 - 0.4, y0 + 2.5 + dy, LIFT.z + 2.15, shaft, 14);
+        M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 0.9 }), BW / 2 - 0.88, y0 + 2.5 + dy, LIFT.z + 2.2, shaft, 14);
       btn.rotation.z = Math.PI / 2;
     }
   }
@@ -3036,8 +3068,8 @@ function applyLift() {
   liftCabin.position.set(0, 0, 0); office.add(liftCabin);
   const cab = liftCabin;
   const cabFrame = M(0x33424f, { roughness: 0.4, metalness: 0.45 });
-  box(5.9, 0.34, 5.5, M(0x8a97a5, { roughness: 0.5, metalness: 0.4 }), LIFT.x, 0.17, LIFT.z, cab);
-  box(5.5, 0.12, 5.1, M(0xd8c39a, { roughness: 0.7 }), LIFT.x, 0.4, LIFT.z, cab).castShadow = false;
+  box(5.9, 0.34, 5.5, M(0x8a97a5, { roughness: 0.5, metalness: 0.4 }), LIFT.x, 0.05, LIFT.z, cab);
+  box(5.5, 0.12, 5.1, M(0xd8c39a, { roughness: 0.7 }), LIFT.x, 0.18, LIFT.z, cab).castShadow = false;
   box(5.9, 0.4, 5.5, cabFrame, LIFT.x, 5.15, LIFT.z, cab);
   box(4.6, 0.14, 3.8, M(0xfff2cf, { emissive: 0xffe2a8, emissiveIntensity: 1.6 }),
     LIFT.x, 4.92, LIFT.z, cab).castShadow = false;
@@ -3053,28 +3085,29 @@ function applyLift() {
     box(0.2, 4.7, 1.15, cabFrame, LIFT.x - 2.85, 2.7, LIFT.z + sz * 2.15, cab);
     const leaf = new THREE.Group();
     leaf.position.set(LIFT.x - 2.85, 0, LIFT.z + sz * 0.78); cab.add(leaf);
-    box(0.16, 4.55, 1.5, M(0xc7d2da, { roughness: 0.3, metalness: 0.55 }), 0, 2.62, 0, leaf);
+    box(0.16, 4.9, 1.56, M(0xc7d2da, { roughness: 0.3, metalness: 0.55 }), 0, 2.45, 0, leaf);
     box(0.2, 1.6, 0.95, cabGlass, 0, 3.4, 0, leaf).castShadow = false;
     liftCabinDoors.push({ m: leaf, closed: LIFT.z + sz * 0.78, open: LIFT.z + sz * 2.25 });
   }
   box(0.24, 0.5, 3.4, cabFrame, LIFT.x - 2.85, 5.0, LIFT.z, cab);
-  // handrail + panel tombol lantai + indikator dalam kabin (dinding timur)
+  // handrail timur + panel tombol & indikator di dinding pintu (barat),
+  // agar penumpang yang menghadap pintu melihatnya selama perjalanan
   limb(new THREE.Vector3(LIFT.x + 2.58, 2.35, LIFT.z - 2.3),
        new THREE.Vector3(LIFT.x + 2.58, 2.35, LIFT.z + 2.3), 0.05, cabFrame, cab);
-  box(0.2, 2.1, 0.62, cabFrame, LIFT.x + 2.66, 2.75, LIFT.z + 2.0, cab);
+  box(0.18, 2.1, 0.62, cabFrame, LIFT.x - 2.7, 2.75, LIFT.z + 2.15, cab);
   liftCabin.userData.buttons = [];
   for (let i = 0; i < 4; i++) {
     const btn = cyl(0.11, 0.11, 0.12,
       M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 0.25 }),
-      LIFT.x + 2.54, 3.5 - i * 0.5, LIFT.z + 2.0, cab, 16);
+      LIFT.x - 2.58, 3.5 - i * 0.5, LIFT.z + 2.15, cab, 16);
     btn.rotation.z = Math.PI / 2;
     liftCabin.userData.buttons.push(btn);
   }
   const indIn = liftIndicatorTexture(); liftIndicators.push(indIn);
-  const indInMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.72),
+  const indInMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.46),
     new THREE.MeshStandardMaterial({ map: indIn.t, emissive: 0xffffff, emissiveMap: indIn.t, emissiveIntensity: 0.6, roughness: 0.6 }));
-  indInMesh.rotation.y = -Math.PI / 2;
-  indInMesh.position.set(LIFT.x + 2.72, 4.35, LIFT.z - 1.15); cab.add(indInMesh);
+  indInMesh.rotation.y = Math.PI / 2;   // menghadap ke dalam kabin
+  indInMesh.position.set(LIFT.x - 2.7, 5.0, LIFT.z); cab.add(indInMesh);
   const cabLight = new THREE.PointLight(0xffe9c9, 26, 30, 1.8);
   cabLight.position.set(LIFT.x, 4.6, LIFT.z); cab.add(cabLight);
   applyLift();
@@ -3202,9 +3235,9 @@ const VIEWS = {
   // L1: di dalam ruangan dekat lounge/pintu masuk, setinggi mata berdiri
   l1: { pos: [3.4, 2.9, -7.2], tgt: [-6.0, 1.6, -28], fov: 62, floor: 0 },
   // L2-L4: baru keluar lift di timur, memandang melintasi ruangan
-  l2: { pos: [11, floorEyeY(1), -13.1], tgt: [-20, FH + 2, -26], fov: 62, floor: 1 },
-  l3: { pos: [11, floorEyeY(2), -13.1], tgt: [-20, FH * 2 + 2, -26], fov: 62, floor: 2 },
-  l4: { pos: [11, floorEyeY(3), -13.1], tgt: [-20, FH * 3 + 2, -26], fov: 62, floor: 3 },
+  l2: { pos: [10.2, floorEyeY(1), -13.1], tgt: [-20, FH + 2, -26], fov: 62, floor: 1 },
+  l3: { pos: [10.2, floorEyeY(2), -13.1], tgt: [-20, FH * 2 + 2, -26], fov: 62, floor: 2 },
+  l4: { pos: [10.2, floorEyeY(3), -13.1], tgt: [-20, FH * 3 + 2, -26], fov: 62, floor: 3 },
 };
 let camAnim = null;
 let animSpeed = 1;
@@ -3368,10 +3401,10 @@ function liftPoints(fromF, toF) {
   return pts;
 }
 function roomToLiftPoints(f) {
-  return [W(20.5, floorEyeY(f), LIFT.z)];                 // lobi lift di ruangan
+  return [W(18.2, floorEyeY(f), LIFT.z)];                 // titik tunggu lobi, pintu+indikator terbaca
 }
 function liftToRoomPoints(f) {
-  return [W(20.5, floorEyeY(f), LIFT.z)];
+  return [W(18.2, floorEyeY(f), LIFT.z)];
 }
 function enterBuildingPoints() {
   // eksterior -> pintu utama -> lorong L1 -> lobi lift L1
@@ -3435,7 +3468,7 @@ function routeDuration(pts) {
 // ---------- journey lift berfase (pintu, kabin, ride smooth) ----------
 let journey = null;
 const cabinWorld = f => W(LIFT.x, floorEyeY(f), LIFT.z);
-const lobbyWorld = f => W(20.5, floorEyeY(f), LIFT.z);
+const lobbyWorld = f => W(18.2, floorEyeY(f), LIFT.z);
 const eastView = f => new THREE.Vector3(48, floorEyeY(f) - 0.4, LIFT.z - 20);
 function startJourney(steps, onDone) {
   journey = { steps, i: 0, t: 0, phase: null, fromY: 0, toY: 0, dur: 0, onDone };
@@ -3475,7 +3508,7 @@ function liftRideStep(dt, withCamera) {
   applyLift();
   if (withCamera) {
     camera.position.set(LIFT.x - 8, EYE + liftState.y, LIFT.z - 20);
-    controls.target.set(48, EYE + liftState.y - 0.4, LIFT.z - 20);
+    // target pandangan diatur updateJourney (menghadap pintu kabin)
   }
   if (u >= 1) {
     liftState.floor = Math.round(liftState.y / FH);
@@ -3508,8 +3541,26 @@ function updateJourney(rawDt) {
       journey.i++; advanceJourney();
     }
   } else if (step.type === 'ride') {
-    // kamera di kabin: pintu menutup -> naik/turun -> pintu membuka
-    if (!journey.phase) journey.phase = 'door-close';
+    // kamera di kabin: berbalik menghadap pintu (seperti penumpang) sambil
+    // pintu menutup -> naik/turun -> pintu membuka di depan mata
+    if (!journey.phase) {
+      journey.phase = 'door-close';
+      const d = controls.target.clone().sub(camera.position);
+      journey.lookAngle = Math.atan2(d.z, d.x);
+    }
+    {
+      // putar pandangan ke arah pintu (barat, sudut PI) maks ~66°/detik
+      let diff = Math.PI - journey.lookAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const stepA = THREE.MathUtils.clamp(diff, -1.15 * dt, 1.15 * dt);
+      journey.lookAngle += stepA;
+      const eyeY = EYE + liftState.y;
+      controls.target.set(
+        camera.position.x + Math.cos(journey.lookAngle) * 12,
+        eyeY - 0.3,
+        camera.position.z + Math.sin(journey.lookAngle) * 12);
+    }
     if (journey.phase === 'door-close') {
       if (liftDoorStep(dt, 0)) {
         journey.phase = 'ride-cam'; journey.t = 0;
