@@ -1,0 +1,68 @@
+# AI Agent Living World — VM Rebuild (Slice 7)
+
+Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lama.
+
+- Slice 1: scene eksterior (pulau, gedung kantor 4 lantai, CAFE, futsal,
+  jalan melingkar 4 mobil + 4 bus, kamera orbit + preset Gedung/CAFE/Futsal).
+- Slice 2: interior Lantai 1 creative agency — 10 meja berlabel, avatar 10 agent
+  clone (Orka, Nara, Kira, Dewi, Sinta, Raka, Laras, Bima, Fajar, Galih),
+  papan pipeline gaya n8n, panel status, dan API status nyata
+  `window.livingWorld.setAgentStatus/setTeamStatus/getTeamStatus`
+  (default semua idle; contoh status terlabel jelas [DEMO]).
+- Slice 3: interior sederhana Lantai 2–4, menara tangga kaca dog-leg dengan
+  bordes putar 180° + sign lantai, pintu utama dan pintu tangga geser
+  otomatis, dan POV jalan antar-lantai (toolbar L1–L4): pindah lantai selalu
+  lewat pintu + tangga dan melewati lantai antara; dari eksterior masuk lewat
+  pintu utama dulu. Panel agent hanya tampil di L1.
+- Slice 4: 2 halte bus (Gerbang Utama dekat zebra cross + Taman Belakang)
+  dengan shelter/sign/bangku dan antrian penumpang. Bus 2 arah (2 bus +
+  2 mobil per arah/lajur) melambat, berhenti ~6 detik di halte arahnya,
+  pintu depan/belakang geser membuka: 2 penumpang turun (halte gerbang
+  menyeberang zebra -> gerbang -> plaza), 2 antrian naik, antrian terisi
+  lagi oleh penumpang yang datang jalan kaki. Kendaraan di belakang
+  mengantri dan mengalah di zebra cross. Audit timing programatis:
+  `node scripts/audit-slice4.mjs` (setelah build).
+
+- Slice 5: adopsi design/UI space dengan kode rebuild sendiri — token Plus
+  Jakarta Sans, kaca krem, aksen oranye; HUD kartu judul LIVE + pil jam/fase/
+  hitungan status nyata; rel ikon kiri (Gedung, Agent badge 10, Pipeline,
+  Aktivitas, Pengaturan) yang semuanya berfungsi; panel agent avatar lingkaran
+  + pil status 7 warna; panel Pipeline gelap ala n8n (node berwarna agent,
+  badge status, loop REVISI QA, banner Human Approval) satu sumber status
+  dengan papan dinding L1; log Aktivitas perubahan status; Pengaturan
+  kualitas render + FPS terukur + reset idle + info integrasi jujur.
+  Mobile: nav bawah berlabel, panel bottom-sheet, HUD menyusut.
+- Slice 6: taman belakang di dalam jalan lingkar — kolam refleksi + air
+  mancur animasi, gazebo segi delapan, bangku, pohon rindang, lampu taman,
+  amphitheater outdoor kecil (panggung, layar, kursi melengkung), jalur
+  pejalan kaki plaza/gedung -> taman -> halte belakang + papan petunjuk
+  arah, preset kamera Taman. Mode waktu di Pengaturan: Siang/Senja/Malam
+  dengan transisi halus, default Otomatis mengikuti jam nyata; malam
+  menyalakan string lights CAFE/gazebo/amphitheater, lampu kolam/taman/
+  jalan, sebagian jendela kantor, dan lampu kendaraan.
+
+- Slice 7: agent idle beraktivitas di luar bergantian (maks 4 di luar,
+  rotasi berkala + cooldown, berangkat bergantian lewat pintu utama/plaza/
+  jalur pejalan kaki): duduk di kursi teras CAFE menghadap meja, duduk
+  gazebo/bangku taman menghadap kolam, nonton amphitheater, main futsal
+  berpasangan dengan bola dipassing, dan jaga gerbang berompi hi-vis.
+  Avatar luar berlabel nama + dot status + cincin status; satu avatar
+  terlihat (avatar meja disembunyikan saat di luar). HANYA idle: status
+  berubah ke working/waiting/blocked/review/done/failed langsung memanggil
+  agent pulang jalan cepat ke mejanya (pasangan futsal ikut pulang, bola
+  hilang); kembali idle boleh keluar lagi pada rotasi berikutnya. Label
+  lokasi tampil di panel agent, status nyata tetap Idle. Audit programatis
+  idle-only + rotasi + regresi: `node scripts/audit-slice7.mjs`.
+
+## Menjalankan
+- `npm install`
+- `npm run build` → menghasilkan `dist/index.html` (mandiri, bisa dibuka langsung)
+- atau `npm start` → build + server lokal di http://localhost:4173
+- `npm run screenshot` → render screenshot audit ke `docs/screenshots/`
+
+## Struktur
+- `src/main.js` — seluruh scene (Three.js)
+- `template.html` — kerangka UI overlay
+- `build.mjs` — bundle + inline jadi satu HTML mandiri
+- `scripts/screenshot.mjs` — audit visual headless (Puppeteer)
+- `docs/screenshots/` — screenshot audit per tahap (tracking visual)
