@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // ---------- renderer / scene / kamera ----------
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;   // terjadwal di tick (tiap 2 frame)
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
@@ -66,16 +68,31 @@ fill.position.set(120, 80, -60);
 scene.add(fill);
 
 // ---------- helper ----------
-const M = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.02, ...opts });
+// Cache material + geometri: dulu 1.807 material & 4.373 geometri unik untuk
+// 4.373 mesh — penyebab utama 6.749 draw call/frame (audit performa 2026-12-15).
+const matCache = new Map();
+const M = (color, opts = {}) => {
+  const key = color + '|' + JSON.stringify(opts);
+  let m = matCache.get(key);
+  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.02, ...opts }); matCache.set(key, m); }
+  return m;
+};
+const geoCache = new Map();
+const cachedGeo = (key, make) => {
+  let g = geoCache.get(key);
+  if (!g) { g = make(); geoCache.set(key, g); }
+  return g;
+};
 function box(w, h, d, mat, x = 0, y = 0, z = 0, parent = scene) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const m = new THREE.Mesh(cachedGeo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), mat);
   m.position.set(x, y, z);
   m.castShadow = true; m.receiveShadow = true;
   parent.add(m);
   return m;
 }
-function cyl(rt, rb, h, mat, x = 0, y = 0, z = 0, parent = scene, seg = 20) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+function cyl(rt, rb, h, mat, x = 0, y = 0, z = 0, parent = scene, seg = 14) {
+  const m = new THREE.Mesh(cachedGeo(`c${rt},${rb},${h},${seg}`,
+    () => new THREE.CylinderGeometry(rt, rb, h, seg)), mat);
   m.position.set(x, y, z);
   m.castShadow = true; m.receiveShadow = true;
   parent.add(m);
@@ -1873,13 +1890,12 @@ for (const px of [-15, 0, 15]) for (const pz of [-7.5, 2.5]) {
     M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.4 }));
   bulb.position.set(px, FH - 2.05, pz); interior.add(bulb);
 }
-// cahaya interior merata: beberapa titik hangat + pengisi lembut dari arah fasad
-for (const [lx, lz, li] of [[-15, -6, 52], [0, -6, 58], [15, -6, 52], [-10, 5, 44], [10, 5, 44], [0, 11, 30]]) {
-  const pl = new THREE.PointLight(0xffe9c9, li, 46, 1.75);
+// cahaya interior: 2 titik hangat saja (dulu 7; total 14 point light membuat
+// semua material standard mengevaluasi 14 lampu per piksel — audit performa)
+for (const [lx, lz, li] of [[-11, -2, 150], [11, -2, 150]]) {
+  const pl = new THREE.PointLight(0xffe9c9, li, 60, 1.6);
   pl.position.set(lx, FH - 1.55, lz); interior.add(pl);
 }
-const interiorFill = new THREE.PointLight(0xfff4e0, 26, 70, 1.6);
-interiorFill.position.set(0, 4.6, 12.5); interior.add(interiorFill);
 // tanaman interior
 function plantIn(x, z, s = 1, parent = interior) {
   const g = new THREE.Group(); g.position.set(x, 0.24, z); g.scale.setScalar(s);
@@ -2008,7 +2024,7 @@ function limb(a, b, r, mat, parent) {
   m.castShadow = true; parent.add(m); return m;
 }
 function blob(rx, ry, rz, mat, x, y, z, parent) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat);
+  const m = new THREE.Mesh(cachedGeo('blob', () => new THREE.SphereGeometry(1, 14, 10)), mat);
   m.scale.set(rx, ry, rz); m.position.set(x, y, z);
   m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
 }
@@ -2869,8 +2885,8 @@ for (const { f, title, sub, accent } of UPPER_FLOORS) {
       M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.4 }));
     bulb.position.set(px, FH - 2.05, pz); room.add(bulb);
   }
-  for (const [lx, lz, li] of [[-10, -4, 55], [2, 5, 42]]) {
-    const pl = new THREE.PointLight(0xffe9c9, li, 44, 1.75);
+  for (const [lx, lz, li] of [[-4, 0, 170]]) {
+    const pl = new THREE.PointLight(0xffe9c9, li, 58, 1.6);
     pl.position.set(lx, FH - 1.55, lz); room.add(pl);
   }
   // 6 meja generic: jalur timur (x>10) dan jalur pintu lift (z~6.9) tetap bebas
@@ -3243,9 +3259,13 @@ let camAnim = null;
 let animSpeed = 1;
 let interiorFloor = null;   // lantai yang sedang dimasuki (fasadnya dibuka), null = eksterior/lift
 let currentFloor = null;    // lantai tujuan terakhir POV, null = eksterior
+const interiorZoneMeshes = [];   // diisi mergeStatic() di akhir file
 function setInteriorFloor(f) {
   interiorFloor = f;
   frontGroups.forEach((g, i) => { g.visible = i !== f; });
+  // interior lantai lain tertutup slab: sembunyikan saat POV di dalam
+  for (const m of interiorZoneMeshes)
+    m.visible = f === null || m.userData.zone === 'L' + f;
   document.body.classList.toggle('interior-mode', f === 0);   // panel agent hanya L1
   const inside = f !== null;
   controls.minDistance = inside ? 2.5 : 6;
@@ -4100,9 +4120,10 @@ new MutationObserver(setRailActive)
 // ---------- pengaturan: kualitas render + reset (berfungsi nyata) ----------
 const qualitySelect = document.getElementById('quality-select');
 if (qualitySelect) {
-  const initial = Math.min(devicePixelRatio || 1, 2);
-  qualitySelect.value = initial >= 2 ? '2' : initial >= 1.5 ? '1.5' : '1';
+  qualitySelect.value = 'auto';
   qualitySelect.addEventListener('change', () => {
+    if (qualitySelect.value === 'auto') { adaptiveQuality = true; return; }
+    adaptiveQuality = false;
     renderer.setPixelRatio(Math.min(parseFloat(qualitySelect.value), devicePixelRatio || 1));
     resize();
   });
@@ -4124,13 +4145,132 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
+// ---------- optimasi: gabung geometri statis per material ----------
+// Audit 2026-12-15: 4.373 mesh -> 6.749 draw call/frame (termasuk shadow pass),
+// 890rb segitiga, 2.836 caster. Semua mesh statis digabung per material+flag
+// bayangan; objek bergerak/ber-toggle dikecualikan. Fasad tiap lantai digabung
+// terpisah di grupnya agar setInteriorFloor tetap bisa menyembunyikannya.
+function mergeStatic() {
+  const dynamic = new Set();
+  const mark = o => { if (o) dynamic.add(o); };
+  mark(sky); mark(futsalBall); mark(cafeMug); mark(parkBarrier); mark(liftCabin);
+  for (const v of traffic) {
+    mark(v.obj);
+    for (const w of v.obj.userData.wheels || []) mark(w);
+    for (const leaves of v.obj.userData.busDoors || []) for (const leaf of leaves) mark(leaf.m);
+  }
+  for (const h of HALTES) for (const p of h.passengers) mark(p.obj);
+  for (const key in agentState) {
+    const s = agentState[key];
+    mark(s.avatar); mark(s.sprite); if (s.out) mark(s.out.rig);
+  }
+  for (const d of animatedDoors) for (const leaf of d.leaves) mark(leaf.m);
+  for (const leaves of liftShaftDoors) for (const leaf of leaves) mark(leaf.m);
+  for (const d of gardenAnim.droplets) mark(d);
+  for (const r of gardenAnim.ripples) mark(r);
+  const isDynamic = (o, root) => {
+    for (let n = o; n && n !== root; n = n.parent) if (dynamic.has(n)) return true;
+    return false;
+  };
+  scene.updateMatrixWorld(true);
+  let mergedMeshes = 0, mergedGroups = 0;
+  const mergeInto = (root, excludeFront) => {
+    const buckets = new Map();
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const found = [];
+    root.traverse(o => { if (o.isMesh) found.push(o); });
+    for (const o of found) {
+      if (isDynamic(o, root) || Array.isArray(o.material) || o.isSkinnedMesh) continue;
+      if (excludeFront && frontGroups.some(g => { for (let n = o; n; n = n.parent) if (n === g) return true; return false; })) continue;
+      const geo = o.geometry;
+      if (!geo.attributes.position || !geo.attributes.normal) continue;
+      // benda sangat kecil tidak perlu cast shadow (hemat shadow pass)
+      geo.computeBoundingSphere();
+      const r = geo.boundingSphere.radius *
+        Math.max(o.matrixWorld.elements[0], o.matrixWorld.elements[5], o.matrixWorld.elements[10]);
+      const cast = o.castShadow && Math.abs(r) > 0.32;
+      const sig = Object.keys(geo.attributes).sort().join(',') + (geo.index ? '|i' : '|n');
+      // zona lantai interior: saat POV di dalam satu lantai, interior lantai
+      // lain disembunyikan (tertutup slab) — hemat segitiga/draw call
+      let zone = '';
+      if (root === scene) {
+        geo.computeBoundingBox();
+        const bb = geo.boundingBox.clone().applyMatrix4(o.matrixWorld);
+        const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+        if (cx > -32 && cx < 16 && cz > -34 && cz < -6 && bb.max.y - bb.min.y < FH * 0.92) {
+          const f = Math.floor(((bb.min.y + bb.max.y) / 2) / FH);
+          if (f >= 0 && f < FLOORS && bb.min.y >= f * FH - 0.6 && bb.max.y <= (f + 1) * FH + 0.6)
+            zone = 'L' + f;
+        }
+      }
+      const key = `${zone}|${o.material.uuid}|${cast ? 1 : 0}${o.receiveShadow ? 1 : 0}|${sig}`;
+      if (!buckets.has(key)) buckets.set(key, { mat: o.material, cast, recv: o.receiveShadow, zone, geos: [], src: [] });
+      const b = buckets.get(key);
+      const g = geo.clone();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      b.geos.push(g); b.src.push(o);
+    }
+    for (const b of buckets.values()) {
+      if (b.geos.length < 2) {
+        if (b.zone && b.src[0]) { b.src[0].userData.zone = b.zone; interiorZoneMeshes.push(b.src[0]); }
+        continue;
+      }
+      const merged = mergeGeometries(b.geos, false);
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, b.mat);
+      if (b.zone) { mesh.userData.zone = b.zone; interiorZoneMeshes.push(mesh); }
+      mesh.castShadow = b.cast; mesh.receiveShadow = b.recv;
+      mesh.frustumCulled = false;   // bounding mencakup area luas; 1 call saja
+      root.add(mesh);
+      for (const o of b.src) { o.parent.remove(o); mergedMeshes++; }
+      mergedGroups++;
+    }
+  };
+  mergeInto(scene, true);
+  for (const g of frontGroups) mergeInto(g, false);
+  for (const v of traffic) mergeInto(v.obj, false);   // badan kendaraan, roda/pintu tetap
+  return { mergedMeshes, mergedGroups };
+}
+const mergeStats = mergeStatic();
+window.__perfStats = () => {
+  let meshes = 0, casters = 0, lights = 0;
+  scene.traverse(o => { if (o.isMesh) { meshes++; if (o.castShadow) casters++; } if (o.isLight) lights++; });
+  return { meshes, casters, lights, ...mergeStats,
+    calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+    pixelRatio: renderer.getPixelRatio() };
+};
+
 const clock = new THREE.Clock();
 let camRoll = 0;   // roll gait saat ini, diterapkan setelah controls.update()
 let frames = 0;
 let fpsFrames = 0, fpsTime = 0;   // meter FPS pengaturan
+// kualitas adaptif: pixel ratio turun saat frame berat, naik lagi saat ringan
+// (pilihan manual di Pengaturan mematikan adaptasi ini)
+let adaptiveQuality = true;
+let frameEma = 16, qualityCooldown = 0;
+const PR_STEPS = [1, 1.25, 1.5, 1.75, 2];
+function adaptQuality(rawDt) {
+  if (!adaptiveQuality) return;
+  frameEma = frameEma * 0.95 + Math.min(rawDt * 1000, 100) * 0.05;
+  if (--qualityCooldown > 0) return;
+  const cur = renderer.getPixelRatio();
+  const cap = Math.min(devicePixelRatio || 1, 2);
+  let next = cur;
+  if (frameEma > 26) next = [...PR_STEPS].reverse().find(s => s < cur - 0.01) ?? cur;
+  else if (frameEma < 12.5) next = PR_STEPS.find(s => s > cur + 0.01 && s <= cap) ?? cur;
+  if (next !== cur) {
+    renderer.setPixelRatio(next);
+    resize();
+    qualityCooldown = 180;   // beri waktu stabil sebelum ubah lagi
+  }
+}
+const _tgt = new THREE.Vector3(), _want = new THREE.Vector3(), _wp = new THREE.Vector3();
 function tick() {
   requestAnimationFrame(tick);
   const rawDt = clock.getDelta();
+  adaptQuality(rawDt);
+  // shadow terjadwal: tiap 2 frame (tiap frame saat matahari bergerak/blend waktu)
+  if (frames % 2 === 0 || timeState.blend) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(rawDt, 0.05);
   if (!frozen) { updateTraffic(dt); updateGarden(dt); updateOutdoor(dt); }
   updateTimeMode(Math.min(rawDt, 0.25));
@@ -4138,11 +4278,10 @@ function tick() {
   if (camAnim) {
     camAnim.t += Math.min(rawDt, 0.1) * animSpeed;
     const anim = camAnim;
-    const tgt = new THREE.Vector3();
-    const info = anim.sample(Math.min(anim.t, anim.dur), camera.position, tgt);
+    const info = anim.sample(Math.min(anim.t, anim.dur), camera.position, _tgt);
     camRoll = info.roll || 0;
     // smoothing arah pandang + cap kecepatan sudut (anti snap)
-    const want = tgt.clone().sub(camera.position);
+    const want = _want.copy(_tgt).sub(camera.position);
     const dist = Math.max(4, want.length());
     want.normalize();
     const ang = anim.dir.angleTo(want);
@@ -4164,7 +4303,7 @@ function tick() {
       ? Math.max(0, Math.min(3, Math.floor(camera.position.y / FH))) : null;
     if (roomFloor !== interiorFloor) setInteriorFloor(roomFloor);
     if (anim.t >= anim.dur) {
-      anim.sample(anim.dur, camera.position, new THREE.Vector3());
+      anim.sample(anim.dur, camera.position, _tgt);
       controls.target.copy(anim.destTgt);
       const done = anim.onDone; camAnim = null;
       if (done) done();
@@ -4202,9 +4341,8 @@ function tick() {
   for (const key in agentState) {
     const st = agentState[key];
     if (!st.sprite) continue;
-    const wp = new THREE.Vector3();
-    st.sprite.getWorldPosition(wp);
-    const d = camera.position.distanceTo(wp);
+    st.sprite.getWorldPosition(_wp);
+    const d = camera.position.distanceTo(_wp);
     st.sprite.material.opacity = d < 7 ? 0.25 : d > 55 ? Math.max(0, 0.95 - (d - 55) / 45) : 0.95;
   }
   renderer.render(scene, camera);
