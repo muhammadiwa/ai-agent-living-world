@@ -54,6 +54,11 @@ Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lam
   lokasi tampil di panel agent, status nyata tetap Idle. Audit programatis
   idle-only + rotasi + regresi: `node scripts/audit-slice7.mjs`.
 
+## Online
+- GitHub Pages: https://muhammadiwa.github.io/ai-agent-living-world/
+  (`index.html` mandiri di root, deploy from branch master; workflow
+  `.github/workflows/pages.yml` juga disiapkan untuk build otomatis)
+
 ## Menjalankan
 - `npm install`
 - `npm run build` → menghasilkan `dist/index.html` (mandiri, bisa dibuka langsung)
