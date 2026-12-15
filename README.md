@@ -1,4 +1,4 @@
-# AI Agent Living World — VM Rebuild (Slice 10)
+# AI Agent Living World — VM Rebuild (React + TypeScript + Three.js)
 
 Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lama.
 
@@ -60,16 +60,45 @@ Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lam
 
 ## Menjalankan
 - `npm install`
-- `npm run build` → menghasilkan `dist/index.html` (mandiri, bisa dibuka langsung)
-- atau `npm start` → build + server lokal di http://localhost:4173
+- `npm run dev` → Vite dev server (HMR) untuk pengembangan
+- `npm run build` → `tsc --noEmit` + Vite build single-file ke
+  `dist/index.html` (mandiri, bisa dibuka langsung; salin ke root
+  `index.html` untuk GitHub Pages)
+- `npm start` → build + server lokal di http://localhost:4173
 - `npm run screenshot` → render screenshot audit ke `docs/screenshots/`
+- Audit programatis: `node scripts/audit-*.mjs` (setelah build)
 
-## Struktur
-- `src/main.js` — seluruh scene (Three.js)
-- `template.html` — kerangka UI overlay
-- `build.mjs` — bundle + inline jadi satu HTML mandiri
-- `scripts/screenshot.mjs` — audit visual headless (Puppeteer)
+## Struktur (migrasi modular 2026-12-15)
+React hanya HUD/state; simulasi Three.js imperatif di modul TypeScript
+(bukan React Three Fiber). Komunikasi engine <-> React lewat typed
+bridge/store (`src/state/store.ts`), tanpa re-render per frame.
+
+- `src/main.tsx`, `src/App.tsx` — entry + shell HUD
+- `src/components/hud/` — TitleCard, ClockPill, IconRail, Toolbar,
+  AgentPanel, PipelinePanel, ActivityPanel, SettingsPanel, MobileNav
+- `src/state/store.ts` — external store HUD + UiBridge engine -> React
+- `src/types.ts` — tipe publik (AgentStatus, UiBridge, EngineApi, WorldContext)
+- `src/three/` — createWorld (orkestrasi urutan modul), engine
+  (renderer/scene/kamera + cache material/geometri), timeMode, merge
+  (gabung geometri statis), loop (tick + kualitas adaptif)
+- `src/world/` — island, building, plaza, cafe, futsal, road, parking,
+  garden, interior, upperFloors
+- `src/agents/` — agents (meja/avatar/status), outdoor (idle di luar),
+  pipelineBoard (papan dinding), pipelineData (layout bersama panel),
+  status (API status nyata + fokus agent)
+- `src/traffic/` — vehicles (lalu lintas bus/mobil), passengers
+  (halte + penumpang naik/turun)
+- `src/camera/camera.ts` — preset + mesin POV jalan
+- `src/lift/` — lift (shaft/kabin/pintu), journey (perjalanan antar-lantai)
+- `src/styles.css` — token + gaya HUD (adopsi UI space)
+- `scripts/` — audit visual/programatis headless (Puppeteer)
 - `docs/screenshots/` — screenshot audit per tahap (tracking visual)
+
+Catatan tipe: batas publik (types/store/komponen/API) terketik penuh;
+modul dunia hasil migrasi dari `main.js` memakai `WorldContext` sebagai
+registry bersama dengan state mutable lewat `ctx.<nama>`, dan
+`strict: false` di tsconfig selama pengetikan internal diperketat
+bertahap per modul.
 
 - Slice 8: area belakang diperlebar — sisi belakang jalan lingkar digeser ke
   pinggir pulau (mendekati tepi pasir), taman belakang diperluas (kolam

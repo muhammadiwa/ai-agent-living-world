@@ -2,21 +2,29 @@
   "name": "living-world-vm-rebuild",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
   "scripts": {
-    "build": "node build.mjs",
-    "start": "node build.mjs && python3 -m http.server 4173 --directory dist",
-    "screenshot": "node build.mjs && node scripts/screenshot.mjs"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "start": "vite build && python3 -m http.server 4173 --directory dist",
+    "screenshot": "vite build && node scripts/screenshot.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2",
-    "puppeteer": "^26.1.0"
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "puppeteer": "^26.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vite-plugin-singlefile": "^2.3.4"
   },
   "private": true,
   "type": "module"
