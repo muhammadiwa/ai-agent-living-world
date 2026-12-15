@@ -937,8 +937,11 @@ pathSeg(-4, -74, -4, -82, 3.2);
 // ---------- penumpang naik/turun + antrian terisi lagi ----------
 // Saat bus berhenti: 2 penumpang turun lewat pintu belakang, 2 antrian naik
 // lewat pintu depan. Setelah naik selesai, 2 penumpang baru datang jalan kaki
-// mengisi antrian sebelum bus berikutnya. Halte gerbang: yang turun jalan ke
-// zebra cross -> gerbang -> plaza; yang datang sebaliknya dari gerbang.
+// mengisi antrian sebelum bus berikutnya. Halte gerbang: yang turun jalan
+// menerus zebra cross -> gerbang -> plaza -> masuk pintu gedung (despawn di
+// dalam lobi, lokal [8,-72] = dunia (-8,-8)); yang datang muncul dari dalam
+// gedung dan jalan keluar lewat gerbang ke halte. Tidak ada spawn/despawn
+// di sekitar gerbang (dunia (-8,25)).
 let zebraYield = false;   // kendaraan mengalah saat penumpang menyeberang
 const WALK_SPEED = 5.2;
 function walkPath(h, pts) { return pts.map(([u, v]) => haltePoint(h, u, v)); }
@@ -946,37 +949,57 @@ function startWalk(pax, pts, state, onDone) {
   pax.path = walkPath(pax.halte, pts);
   pax.seg = 0; pax.state = state; pax.onDone = onDone || null;
 }
+const peopleEvents = [];   // audit: posisi spawn/despawn tiap orang
 function spawnPassenger(h, u, v, state) {
   const obj = person();
   obj.position.copy(haltePoint(h, u, v));
   const pax = { obj, halte: h, state, path: null, seg: 0, delay: 0, onDone: null, uv: [u, v] };
   h.passengers.push(pax);
+  peopleEvents.push({ type: 'spawn', state, halte: h.name,
+    x: Math.round(obj.position.x * 10) / 10, z: Math.round(obj.position.z * 10) / 10 });
   return pax;
 }
 function removePassenger(pax) {
+  peopleEvents.push({ type: 'despawn', state: pax.state, halte: pax.halte.name,
+    x: Math.round(pax.obj.position.x * 10) / 10, z: Math.round(pax.obj.position.z * 10) / 10 });
   scene.remove(pax.obj);
   const arr = pax.halte.passengers;
   arr.splice(arr.indexOf(pax), 1);
 }
+window.__peopleAudit = () => ({
+  events: peopleEvents.slice(),
+  // spawn/despawn dalam radius 12 dari gerbang (-8,25): harus kosong
+  nearGate: peopleEvents.filter(e => Math.hypot(e.x + 8, e.z - 25) < 12),
+  positions: HALTES.flatMap(h => h.passengers.map(p => ({
+    id: p.obj.id, halte: h.name, state: p.state,
+    x: Math.round(p.obj.position.x * 10) / 10,
+    z: Math.round(p.obj.position.z * 10) / 10 }))),
+});
 function spawnArrivals(h) {
   // 2 penumpang baru datang jalan kaki mengisi slot antrian yang kosong
   const taken = new Set(h.passengers.filter(p => p.slot &&
     (p.state === 'queue' || p.state === 'arriving')).map(p => p.slot[0]));
   const free = QUEUE_SLOTS.filter(slot => !taken.has(slot[0]));
-  for (const slot of free) {
+  free.forEach((slot, fi) => {
     const fromGate = h === HALTES[0];
-    const pax = spawnPassenger(h, ...(fromGate ? [8, -37] : [0, 18]), 'arriving');
+    const off = fi === 0 ? 0.95 : -0.95;   // lajur jalan terpisah, tidak bertumpuk
+    // halte gerbang: muncul di dalam lobi gedung, jalan keluar pintu ->
+    // plaza -> gerbang -> zebra -> halte (kontinu, tidak muncul di gerbang)
+    const pax = spawnPassenger(h, ...(fromGate ? [8 + off, -72] : [off, 18]), 'arriving');
     pax.slot = slot;
+    pax.delay = fi * 0.9;
+    if (fromGate) pax.speed = 5.9;
     startWalk(pax, fromGate
-      ? [[8, -8], [8, 6.6], [slot[0], 6.6], slot]
-      : [[7.2, 12.5], [7.2, 6.6], [slot[0], 6.6], slot],
+      ? [[8 + off, -69.5], [8 + off, -64], [8 + off, -52], [8 + off, -39],
+         [8 + off, -8], [8 + off, 6.6], [slot[0], 6.6], slot]
+      : [[7.2 + off * 0.4, 12.5], [7.2 + off * 0.4, 6.6], [slot[0], 6.6], slot],
     'arriving', () => {
       pax.state = 'queue';
       pax.obj.rotation.y = Math.PI;
       h.queue.push(pax);
       if (h.queue.length >= 2) logEvent('queue-refilled', { halte: h.name });
     });
-  }
+  });
 }
 onBusArrive = (bus, h) => {
   const exchange = { boardingDone: 0, alightingClear: 0 };
@@ -987,9 +1010,11 @@ onBusArrive = (bus, h) => {
     pax.delay = 0.65 + i * 0.4;
     pax.speed = 6.1;   // turun + menyeberang zebra sebelum bus berangkat
     const toGate = h === HALTES[0];
+    const off = i === 0 ? 0.95 : -0.95;
     startWalk(pax, toGate
-      ? [[-4.2, 6.2], [8, 6.6], [8, -8], [8, -37]]
-      : [[-4.2, 6.2], [7.2, 6.6], [7.2, 12.5], [0, 18]],
+      ? [[-4.2, 6.2], [8 + off, 6.6], [8 + off, -8], [8 + off, -39],
+         [8 + off, -52], [8 + off, -64], [8 + off, -69.5], [8 + off, -72]]
+      : [[-4.2, 6.2], [7.2, 6.6], [7.2, 12.5], [off, 18]],
     'alighting', () => {
       logEvent('alighting-done', { halte: h.name });
       removePassenger(pax);
@@ -1095,42 +1120,169 @@ function updatePassengers(dt) {
   box(6.4, 0.14, 0.14, fenceMat, 38.4, 1.5, 35.5);
 }
 
-// ---------- jalan akses parkiran + palang merah-putih ----------
-// Driveway dari jalan lingkar sisi timur (x=84) ke parkir (x 70..92, z=25).
-// Satu mobil ring sesekali berbelok masuk, parkir, lalu keluar dan bergabung
-// lagi ke ring (jumlah kendaraan di jalan tetap 4 mobil + 4 bus). Plaza
-// tetap pejalan kaki; tidak ada rute kendaraan lewat yard/plaza.
+// ---------- akses parkiran: entrance 2 lajur + pulau palang ----------
+// Entrance tegak lurus dari tepi dalam jalan lingkar timur (aspal x>=78.25)
+// ke parkir (x<=70): lajur masuk selatan (z=27.05, arah barat), lajur keluar
+// utara (z=22.95, arah timur), pulau median + booth + palang di tengah yang
+// hanya menutup lajur masuk. Mulut entrance beradius (apron) menyambung ke
+// garis tepi jalan lingkar; trotoar dalam menerus menyeberangi entrance
+// sebagai zebra + dropped curb. Satu mobil ring sesekali masuk, parkir,
+// lalu keluar lagi (tetap 4 mobil + 4 bus). Plaza tetap pejalan kaki.
 const PARK_S = 108 + Math.PI * 30 / 2 + 9;   // titik belok di segmen timur (z=25)
 const PARK_SLOT = { x: 55.9, z: 28.6 };
+const PARK_BARRIER_X = 74.6;
 let parkBarrier, parkBarrierAmount = 0;
 {
-  const drive = box(24, 0.18, 8.4, M(0x43484f, { roughness: 0.96 }), 80, 0.09, 25);
-  drive.castShadow = false;
+  const asphalt = M(0x3c4148, { roughness: 0.96 });        // sama dgn jalan lingkar
+  const curbMat = M(0xcfc4ab, { roughness: 1 });
+  const paintMat = M(0xf5f2e8, { roughness: 0.9 });
+  // poligon datar di bidang XZ (shape y = -z agar rotasi -90° benar)
+  const flatPoly = (pts, y, mat) => {
+    const s = new THREE.Shape();
+    pts.forEach(([x, z], i) => i ? s.lineTo(x, -z) : s.moveTo(x, -z));
+    s.closePath();
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(s, 20), mat);
+    m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true;
+    scene.add(m); return m;
+  };
+  // pita datar selebar w mengikuti jalur titik (marka tepi / curb rendah)
+  const ribbon = (pts, w, y, mat) => {
+    const pos = [], idx = [];
+    pts.forEach(([x, z], i) => {
+      const [px, pz] = pts[Math.max(0, i - 1)], [nx, nz] = pts[Math.min(pts.length - 1, i + 1)];
+      let dx = nx - px, dz = nz - pz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      pos.push(x - dz * w / 2, y, z + dx * w / 2, x + dz * w / 2, y, z - dx * w / 2);
+      if (i) { const a = i * 2; idx.push(a - 2, a - 1, a, a - 1, a + 1, a); }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
+  };
+  const quad = (p0, pc, p1, n = 10) => Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n, u = 1 - t;
+    return [u * u * p0[0] + 2 * u * t * pc[0] + t * t * p1[0],
+            u * u * p0[1] + 2 * u * t * pc[1] + t * t * p1[1]];
+  });
+  // apron entrance: leher 8.4 (z 20.8..29.2) melebar beradius ke mulut jalan
+  const northEdge = [[69.4, 20.8], [74.5, 20.8], ...quad([74.5, 20.8], [78.1, 20.8], [79.3, 18.2]).slice(1)];
+  const southEdge = [[69.4, 29.2], [74.5, 29.2], ...quad([74.5, 29.2], [78.1, 29.2], [79.3, 31.8]).slice(1)];
+  flatPoly([...northEdge, [79.3, 31.8], ...[...southEdge].reverse()], 0.125, asphalt);
+  // curb mengikuti kedua tepi (kotak-kotak kecil sepanjang kurva, tinggi 0.3)
+  for (const edge of [northEdge, southEdge]) {
+    const out = edge === northEdge ? -0.28 : 0.28;
+    for (let i = 0; i < edge.length - 1; i++) {
+      const [ax, az] = edge[i], [bx, bz] = edge[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      const c = box(len + 0.12, 0.3, 0.5, curbMat, (ax + bx) / 2, 0.15, (az + bz) / 2 + out);
+      c.rotation.y = -Math.atan2(bz - az, bx - ax); c.castShadow = false;
+    }
+    // garis tepi putih di dalam curb, menyambung ke garis tepi jalan lingkar
+    ribbon(edge.map(([x, z]) => [x, z - out * 1.9]), 0.34, 0.155, paintMat);
+  }
+  // trotoar dalam menerus: zebra pejalan kaki menyeberangi entrance di jalur
+  // trotoar (x≈77.1) + dropped curb (rampa) di kedua ujungnya
+  for (let z = 21.6; z <= 28.6; z += 1.18)
+    box(1.7, 0.05, 0.62, paintMat, 77.1, 0.16, z).castShadow = false;
+  for (const sz of [-1, 1]) {
+    const ramp = box(1.9, 0.16, 1.5, curbMat, 77.1, 0.1, 25 + sz * 4.85);
+    ramp.rotation.x = sz * 0.16; ramp.castShadow = false;
+    // strip taktil kuning di ujung zebra
+    box(1.7, 0.06, 0.42, M(0xe8b13c, { roughness: 0.9 }), 77.1, 0.17, 25 + sz * 3.95).castShadow = false;
+    // curb trotoar dalam berlanjut di luar mulut entrance
+    box(0.5, 0.3, 7.5, curbMat, 76.35, 0.15, 25 + sz * 9.6).castShadow = false;
+  }
+  // pulau median: curb membulat + permukaan rumput
+  box(4.4, 0.36, 1.45, curbMat, 73.1, 0.18, 25).castShadow = false;
+  for (const ex of [70.9, 75.3]) cyl(0.72, 0.72, 0.36, curbMat, ex, 0.18, 25).castShadow = false;
+  box(4.3, 0.12, 1.05, M(0x6da35c, { roughness: 1 }), 73.1, 0.4, 25).castShadow = false;
+  for (const ex of [70.95, 75.25]) cyl(0.52, 0.52, 0.12, M(0x6da35c, { roughness: 1 }), ex, 0.4, 25).castShadow = false;
+  // garis kuning tepi pulau menghadap kedua lajur
   for (const sz of [-1, 1])
-    box(24, 0.2, 0.45, M(0xcfc4ab, { roughness: 1 }), 80, 0.1, 25 + sz * 4.35).castShadow = false;
-  for (let x = 71; x <= 89; x += 4.5)
-    box(2.4, 0.05, 0.4, dashMat, x, 0.2, 25).castShadow = false;
-  // pos palang + lengan merah-putih berporos di tepi selatan driveway
-  box(1.15, 1.6, 1.15, M(0xe9e0cd), 71, 0.8, 20.6);
-  box(1.3, 0.3, 1.3, M(0xc0452f), 71, 1.75, 20.6);
-  parkBarrier = new THREE.Group();
-  parkBarrier.position.set(71, 1.62, 20.9); scene.add(parkBarrier);
-  const armMat = M(0xf2ede0, { roughness: 0.55 });
-  box(0.3, 0.3, 8.2, armMat, 0, 0, 4.1, parkBarrier);
-  for (let i = 0; i < 4; i++)
-    box(0.36, 0.36, 1.05, M(0xc0452f, { roughness: 0.55 }), 0, 0, 1.15 + i * 2.05, parkBarrier);
-  box(0.5, 0.7, 0.9, mullMat, 0, -0.1, -0.75, parkBarrier);   // pemberat
-  const lampB = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10),
-    M(0xff8a5e, { emissive: 0xff6a2e, emissiveIntensity: 1.4 }));
-  lampB.position.set(71, 2.25, 20.6); scene.add(lampB);
-  // sign PARKIR menghadap jalan timur
-  const pSign = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.7, 6.4),
+    box(5.6, 0.05, 0.3, M(0xe8b13c, { roughness: 0.9 }), 73.1, 0.16, 25 + sz * 0.95).castShadow = false;
+  // booth kecil di ujung barat pulau: dinding krem, jendela kaca, atap teal
+  const booth = new THREE.Group(); booth.position.set(71.55, 0.36, 25); scene.add(booth);
+  box(1.75, 2.25, 1.18, M(0xe9e0cd), 0, 1.12, 0, booth);
+  box(1.82, 0.85, 1.25, glassMat, 0, 1.62, 0, booth).castShadow = false;
+  box(2.15, 0.18, 1.55, M(0x1d4a44, { roughness: 0.6 }), 0, 2.36, 0, booth);
+  box(1.85, 0.34, 1.28, M(0xc0452f, { roughness: 0.6 }), 0, 0.17, 0, booth);
+  const boothSign = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 1.7),
     [new THREE.MeshStandardMaterial({
-       map: signTexture('PARKIR →', { w: 1200, h: 300, font: 150, bg: '#1d4a44', spacing: 8 }),
+       map: signTexture('PARKIR', { w: 900, h: 300, font: 170, bg: '#1d4a44', spacing: 6 }),
        roughness: 0.5 }),
      mullMat, mullMat, mullMat, mullMat, mullMat]);
-  pSign.position.set(90.5, 4.6, 19.2); pSign.castShadow = true; scene.add(pSign);
-  for (const dz of [-2.4, 2.4]) cyl(0.12, 0.12, 3.9, mullMat, 90.5, 1.95, 19.2 + dz);
+  boothSign.position.set(0.95, 2.0, 0); boothSign.castShadow = true; booth.add(boothSign);
+  // kabinet palang di pulau + lengan merah-putih menutup lajur masuk saja
+  box(0.85, 1.25, 0.85, M(0xe9e0cd), PARK_BARRIER_X, 0.98, 25);
+  box(0.95, 0.22, 0.95, M(0xc0452f, { roughness: 0.55 }), PARK_BARRIER_X, 1.7, 25);
+  const lampB = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10),
+    M(0xff8a5e, { emissive: 0xff6a2e, emissiveIntensity: 1.4 }));
+  lampB.position.set(PARK_BARRIER_X, 2.05, 25); scene.add(lampB);
+  parkBarrier = new THREE.Group();
+  parkBarrier.position.set(PARK_BARRIER_X, 1.52, 25.5); scene.add(parkBarrier);
+  box(0.26, 0.26, 3.55, M(0xf2ede0, { roughness: 0.55 }), 0, 0, 1.78, parkBarrier);
+  for (let i = 0; i < 3; i++)
+    box(0.32, 0.32, 0.62, M(0xc0452f, { roughness: 0.55 }), 0, 0, 0.75 + i * 1.18, parkBarrier);
+  box(0.42, 0.6, 0.7, mullMat, 0, -0.08, -0.55, parkBarrier);   // pemberat
+  // tiang penopang ujung lengan di tepi selatan lajur masuk
+  cyl(0.13, 0.16, 1.45, mullMat, PARK_BARRIER_X, 0.72, 28.95);
+  box(0.4, 0.16, 0.4, mullMat, PARK_BARRIER_X, 1.5, 28.95);
+  // rambu STOP di ujung timur pulau, menghadap mobil masuk
+  cyl(0.09, 0.09, 2.5, mullMat, 75.85, 1.6, 25);
+  const stopSign = cyl(0.62, 0.62, 0.1, M(0xc0452f, { roughness: 0.5 }), 75.85, 3.05, 25, scene, 8);
+  stopSign.rotation.z = Math.PI / 2;
+  const stopTxt = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.42),
+    new THREE.MeshBasicMaterial({ map: signTexture('STOP', { w: 512, h: 224, font: 150, bg: '#c0452f', spacing: 4 }) }));
+  stopTxt.position.set(75.92, 3.05, 25); stopTxt.rotation.y = Math.PI / 2; scene.add(stopTxt);
+  // marka: stop line sebelum palang, panah masuk/keluar, pemisah lajur
+  box(0.5, 0.06, 2.9, paintMat, 75.55, 0.16, 27.05).castShadow = false;
+  const arrow = (cx, cz, dirX) => {
+    const pts = [[-1.5, -0.32], [0.35, -0.32], [0.35, -0.85], [1.6, 0],
+                 [0.35, 0.85], [0.35, 0.32], [-1.5, 0.32]]
+      .map(([dx, dz]) => [cx + dx * dirX, cz + dz]);
+    flatPoly(pts, 0.16, paintMat);
+  };
+  arrow(72.3, 27.05, -1);          // masuk: ke barat, di samping pulau
+  arrow(72.3, 22.95, 1);           // keluar: ke timur
+  arrow(66.5, 27.05, -1);          // pengarah di lorong parkir
+  arrow(66.5, 22.95, 1);
+  for (const dx of [69.9, 76.05])
+    box(0.9, 0.05, 0.36, dashMat, dx, 0.16, 25).castShadow = false;
+  for (let x = 42; x <= 63; x += 4.2)   // garis tengah lorong parkir
+    box(2.2, 0.05, 0.34, dashMat, x, 0.24, 25).castShadow = false;
+  // curb ujung timur slab parkir di luar mulut entrance + bollard sudut
+  for (const sz of [-1, 1]) {
+    box(0.55, 0.34, 3.1, curbMat, 70.15, 0.17, 25 + sz * 6.05).castShadow = false;
+    cyl(0.17, 0.19, 0.95, M(0xe8b13c, { roughness: 0.6 }), 69.9, 0.48, 25 + sz * 4.55);
+  }
+  // landscaping tepi entrance: hedge rendah + semak bunga, tidak menutup pandangan
+  const hedgeMat = M(0x477f43, { roughness: 1, flatShading: true });
+  for (const sz of [-1, 1]) {
+    box(5.2, 0.62, 0.85, hedgeMat, 72.2, 0.31, 25 + sz * 5.15);
+    for (let i = 0; i < 5; i++) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8),
+        M([0xe87a9e, 0xf2b134, 0xe85d5d][i % 3], { roughness: 0.9, flatShading: true }));
+      f.position.set(70.2 + i * 1.05, 0.72, 25 + sz * 5.15); f.castShadow = true; scene.add(f);
+    }
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(1.05, 14, 10), hedgeMat);
+    bush.position.set(77.6, 0.62, 25 + sz * 7.6); bush.scale.y = 0.72;
+    bush.castShadow = true; scene.add(bush);
+    cyl(0.1, 0.13, 3.6, mullMat, 75.6, 1.8, 25 + sz * 5.6);   // lampu entrance
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10),
+      M(0xffe2a8, { emissive: 0xffc46b, emissiveIntensity: 1.8 }));
+    bulb.position.set(75.6, 3.8, 25 + sz * 5.6); scene.add(bulb);
+  }
+  // totem sign PARKIR di sudut tenggara mulut, menghadap mobil yang datang
+  // dari selatan (belok kiri masuk); panah menunjuk ke barat
+  const totem = new THREE.Group(); totem.position.set(76.4, 0, 33.6); scene.add(totem);
+  for (const dx of [-1.7, 1.7]) cyl(0.13, 0.15, 3.4, mullMat, dx, 1.7, 0, totem);
+  const tSign = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.55, 0.3),
+    [mullMat, mullMat, mullMat, mullMat,
+     new THREE.MeshStandardMaterial({
+       map: signTexture('← PARKIR', { w: 1400, h: 420, font: 230, bg: '#1d4a44', spacing: 10 }),
+       roughness: 0.5 }),
+     mullMat]);
+  tSign.position.y = 4.15; tSign.castShadow = true; totem.add(tSign);
 }
 // mesin keadaan mobil parkir: ring -> belok masuk -> parkir -> keluar -> ring
 const parkState = { nextAt: 30, car: null, phase: 'idle', t: 0, curve: null, dur: 0, dwell: 0 };
@@ -1140,10 +1292,13 @@ function parkCurve(pts) {
   c.arcLengthDivisions = 400;
   return c;
 }
-const PARK_IN_PTS = [[86.85, 41], [86.6, 33], [83, 27.2], [77, 25], [70, 25],
-                     [63, 25], [57.6, 25.6], [PARK_SLOT.x, PARK_SLOT.z]];
-const PARK_OUT_PTS = [[PARK_SLOT.x, PARK_SLOT.z], [56.4, 25.2], [63, 25], [70, 25],
-                      [77, 25], [83, 26.8], [86.6, 19], [86.85, 9]];
+// lajur masuk selatan (z=27.05) dan keluar utara (z=22.95), mengitari pulau
+const PARK_IN_PTS = [[86.85, 42], [86.8, 35], [85.2, 30.5], [81.5, 27.8],
+                     [76, 27.05], [70, 27.05], [63, 26.4], [57.8, 26.0],
+                     [PARK_SLOT.x, PARK_SLOT.z]];
+const PARK_OUT_PTS = [[PARK_SLOT.x, PARK_SLOT.z], [56.6, 24.8], [62, 23.2],
+                      [70, 22.95], [76, 22.95], [80.5, 22.6], [84.6, 19.5],
+                      [86.5, 13], [86.85, 8]];
 function parkClearToCross() {
   // tidak ada kendaraan lajur dalam (dir -1) yang akan melintasi titik belok
   const revP = ROAD_LEN - PARK_S;
@@ -1156,10 +1311,11 @@ function parkClearToMerge() {
 }
 function updateParking(dt) {
   const ps = parkState;
-  // palang membuka saat mobil parkir mendekat dari sisi mana pun
+  // palang hanya menutup lajur masuk: membuka saat mobil masuk mendekat,
+  // mobil keluar lewat lajur utara yang bebas tanpa mengangkat palang
   let wantOpen = 0;
-  if (ps.car && (ps.phase === 'in' || ps.phase === 'out')) {
-    const d = Math.abs(ps.car.obj.position.x - 71);
+  if (ps.car && ps.phase === 'in') {
+    const d = Math.abs(ps.car.obj.position.x - PARK_BARRIER_X);
     if (d < 13) wantOpen = 1;
   }
   const prev = parkBarrierAmount;
@@ -3859,7 +4015,10 @@ function tick() {
       const o = agentState[a.key].out;
       return o && o.state !== 'desk' && o.rig.position.distanceTo(door.center) < 8;
     });
-    const near = camera.position.distanceTo(door.center) < 14 || agentNear;
+    // penumpang bus yang jalan masuk/keluar gedung juga membuka pintu utama
+    const paxNear = HALTES[0].passengers.some(p =>
+      p.obj.position.distanceTo(door.center) < 8);
+    const near = camera.position.distanceTo(door.center) < 14 || agentNear || paxNear;
     door.amount += ((near ? 1 : 0) - door.amount) * Math.min(1, rawDt * 4.6);
     const k = door.amount * door.amount * (3 - 2 * door.amount);
     for (const leaf of door.leaves)

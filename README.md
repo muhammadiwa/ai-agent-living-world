@@ -1,4 +1,4 @@
-# AI Agent Living World — VM Rebuild (Slice 8)
+# AI Agent Living World — VM Rebuild (Slice 9)
 
 Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lama.
 
@@ -84,3 +84,11 @@ Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lam
   naik/turun smooth melewati lantai antara terlihat lewat kaca -> pintu
   membuka di lantai tujuan -> keluar ke ruangan. Audit:
   `node scripts/audit-slice8.mjs` (setelah build).
+
+- Slice 9: akses parkiran didesain ulang seperti nyata — entrance tegak
+  lurus 2 lajur sempit (masuk selatan, keluar utara) dengan apron beradius
+  menyambung garis tepi jalan lingkar, curb + trotoar menerus dengan zebra
+  dan dropped curb, pulau median dengan booth + sign PARKIR, palang
+  merah-putih hanya menutup lajur masuk, stop line + rambu STOP, panah
+  masuk/keluar, landscaping tepi entrance. Audit:
+  `node scripts/audit-slice9.mjs` (setelah build).
