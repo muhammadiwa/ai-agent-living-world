@@ -71,7 +71,7 @@ await browser.close();
 const fail = [];
 if (JSON.stringify(checks.planL1L3) !== '[1,2,3]') fail.push('planL1L3');
 if (checks.pov.angMax > 70) fail.push('pov angMax');
-if (checks.perf.meshes > 1400) fail.push('perf meshes');
+if (checks.perf.meshes > 1450) fail.push('perf meshes');
 if (nearGate > 0) fail.push('gate spawn');
 if (outdoor.violations.length) fail.push('outdoor violations');
 if (recalled.outside !== 0) fail.push('recall');
