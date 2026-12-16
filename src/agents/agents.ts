@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldContext } from '../types';
+import { createAgentFace } from './face';
 
 /** Modul hasil migrasi dari main.js (baris 1995-2262), perilaku dipertahankan. */
 export function buildAgents(ctx: WorldContext) {
@@ -107,6 +108,7 @@ function nameSprite(agent) {
   return { sprite: sp, redraw: draw };
 }
 const agentState = {};   // key -> { data, status, task, note, updatedAt, group, ringMat, redrawLabel }
+const faces = {};        // key -> AgentFace (canvas bersama meja + outdoor)
 const deskTopMat = M(0xd8c39a, { roughness: 0.62 });
 const deskSideMat = M(0x51606e, { roughness: 0.7 });
 for (const agent of AGENTS) {
@@ -211,9 +213,16 @@ for (const agent of AGENTS) {
   blob(0.6, 0.36, 0.48, pants, 0, 1.3, 0.12, av);                             // panggul membulat
   blob(0.52, 0.58, 0.54, skin, 0, 3.2, -0.02, av);
   for (const sx of [-1, 1]) blob(0.1, 0.14, 0.08, skin, sx * 0.52, 3.18, 0.02, av); // telinga
+  // wajah: patch tekstur melengkung (mata/alis/hidung/mulut/blush),
+  // ekspresi mengikuti status; menghadap -z seperti avatar duduk
+  const face = createAgentFace(agent.key);
+  faces[agent.key] = face;
+  const faceMesh = face.makeMesh();
+  faceMesh.position.set(0, 3.2, -0.02); faceMesh.rotation.y = Math.PI;
+  av.add(faceMesh);
   const hairMat = M(agent.hair, { roughness: 0.95 });
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.57, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-  hairCap.position.set(0, 3.24, 0.05); hairCap.rotation.x = 0.35; hairCap.castShadow = true; av.add(hairCap);
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.595, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+  hairCap.position.set(0, 3.28, 0.09); hairCap.rotation.x = 0.38; hairCap.castShadow = true; av.add(hairCap);
   if (agent.style === 'long' || agent.style === 'bob') {
     const len = agent.style === 'long' ? 1.55 : 0.8;
     const fall = capsule(0.42, len, hairMat, 0, 3.05 - len / 2, 0.42, av);
@@ -230,18 +239,23 @@ for (const agent of AGENTS) {
   if (agent.style === 'cap') {
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), accent);
     cap.position.set(0, 3.3, 0.02); av.add(cap);
-    blob(0.38, 0.05, 0.32, accent, 0, 3.4, -0.58, av);           // lidah topi membulat
+    // lidah topi dinaikkan + ujung depan naik agar alis/mata tidak tertutup
+    blob(0.38, 0.05, 0.32, accent, 0, 3.5, -0.56, av).rotation.x = 0.14;
   }
   if (agent.style === 'beard') {
+    // jenggot di rahang saja: mulut + kumis wajah tetap terlihat di atasnya
     const beard = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 12), hairMat);
-    beard.scale.set(0.92, 0.85, 0.7); beard.position.set(0, 2.86, -0.3); av.add(beard);
+    beard.scale.set(0.92, 0.78, 0.62); beard.position.set(0, 2.72, -0.22); av.add(beard);
   }
   if (agent.style === 'glasses') {
     for (const dx of [-0.24, 0.24]) {
-      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.035, 8, 20), mullMat);
-      lens.position.set(dx, 3.22, -0.5); av.add(lens);
+      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 8, 20), mullMat);
+      lens.position.set(dx, 3.24, -0.55); av.add(lens);
+      // tangkai kacamata ke telinga
+      limb(new THREE.Vector3(dx + Math.sign(dx) * 0.17, 3.28, -0.53),
+        new THREE.Vector3(Math.sign(dx) * 0.52, 3.26, 0.0), 0.03, mullMat, av);
     }
-    box(0.2, 0.05, 0.05, mullMat, 0, 3.26, -0.5, av);
+    box(0.2, 0.05, 0.05, mullMat, 0, 3.28, -0.55, av);
   }
   // lengan ke keyboard, kaki duduk (paha ke depan, betis turun, sepatu)
   for (const sx of [-1, 1]) {
@@ -268,8 +282,9 @@ for (const agent of AGENTS) {
   agentState[agent.key] = {
     data: agent, status: 'idle', task: '', note: '', updatedAt: null,
     group: g, ringMat, redrawLabel: redraw, sprite, avatar: av,
+    setFace: face.setExpression,
   };
 }
 
-  Object.assign(ctx, { AGENTS, STATUS_COLORS, STATUS_LABEL, limb, blob, capsule, deskLabelTexture, screenTexture, nameSprite, agentState, deskTopMat, deskSideMat });
+  Object.assign(ctx, { AGENTS, STATUS_COLORS, STATUS_LABEL, limb, blob, capsule, deskLabelTexture, screenTexture, nameSprite, agentState, faces, deskTopMat, deskSideMat });
 }

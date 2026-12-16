@@ -19,6 +19,7 @@ function setAgentStatus(key, status, task = '', note = '', batch = false) {
   s.ringMat.color.setHex(STATUS_COLORS[status]);
   s.ringMat.emissive.setHex(STATUS_COLORS[status]);
   s.redrawLabel(status);
+  if (s.setFace) s.setFace(status);   // ekspresi wajah mengikuti status
   if (s.out) {                                         // label+ring luar satu sumber status
     s.out.redrawLabel(status);
     s.out.ringMat.color.setHex(STATUS_COLORS[status]);

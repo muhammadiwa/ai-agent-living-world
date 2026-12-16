@@ -15,6 +15,7 @@
     "src/components/hud/contrast.ts",
     "src/components/hud/icons.tsx",
     "src/agents/pipelineData.ts",
+    "src/agents/face.ts",
     "src/three/engine.ts",
     "src/three/merge.ts",
     "src/three/loop.ts",

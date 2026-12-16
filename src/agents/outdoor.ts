@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 2263-2800), perilaku dipertahankan. */
 export function initOutdoor(ctx: WorldContext) {
-  const { scene, camera, M, box, cyl, mullMat, AGENTS, STATUS_COLORS, STATUS_LABEL, blob, capsule, nameSprite, agentState } = ctx;
+  const { scene, camera, M, box, cyl, mullMat, AGENTS, STATUS_COLORS, STATUS_LABEL, blob, capsule, nameSprite, agentState, faces } = ctx;
 // ---------- slice 7: agent idle beraktivitas di luar (rotasi, maks 4) ----------
 // HANYA agent berstatus idle yang boleh keluar; background life ini tidak
 // mengubah status nyata (tetap Idle di panel/pipeline/HUD, label lokasi di
@@ -60,9 +60,11 @@ function buildOutdoorAvatar(agent) {
   const head = new THREE.Group(); head.position.y = 3.44; body.add(head);
   blob(0.52, 0.58, 0.54, skin, 0, 0, 0, head);
   for (const sx of [-1, 1]) blob(0.1, 0.14, 0.08, skin, sx * 0.52, -0.02, 0, head);
+  // wajah sama dengan avatar meja (canvas bersama, ekspresi per status)
+  head.add(faces[agent.key].makeMesh());
   const hairCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.57, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-  hairCap.position.set(0, 0.05, -0.05); hairCap.rotation.x = -0.35;
+    new THREE.SphereGeometry(0.595, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+  hairCap.position.set(0, 0.08, -0.09); hairCap.rotation.x = -0.38;
   hairCap.castShadow = true; head.add(hairCap);
   if (agent.style === 'long' || agent.style === 'bob') {
     const len = agent.style === 'long' ? 1.55 : 0.8;
@@ -81,18 +83,20 @@ function buildOutdoorAvatar(agent) {
     const cap = new THREE.Mesh(
       new THREE.SphereGeometry(0.6, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), accent);
     cap.position.set(0, 0.1, 0); head.add(cap);
-    blob(0.38, 0.05, 0.32, accent, 0, 0.2, 0.58, head);
+    blob(0.38, 0.05, 0.32, accent, 0, 0.3, 0.56, head).rotation.x = -0.14;
   }
   if (agent.style === 'beard') {
     const beard = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 12), hairMat);
-    beard.scale.set(0.92, 0.85, 0.7); beard.position.set(0, -0.34, 0.3); head.add(beard);
+    beard.scale.set(0.92, 0.78, 0.62); beard.position.set(0, -0.48, 0.22); head.add(beard);
   }
   if (agent.style === 'glasses') {
     for (const dx of [-0.24, 0.24]) {
-      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.035, 8, 20), mullMat);
-      lens.position.set(dx, 0.02, 0.5); head.add(lens);
+      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 8, 20), mullMat);
+      lens.position.set(dx, 0.04, 0.55); head.add(lens);
+      const temple = box(0.05, 0.05, 0.54, mullMat, Math.sign(dx) * 0.47, 0.08, 0.27, head);
+      temple.rotation.y = Math.sign(dx) * 0.18;
     }
-    box(0.2, 0.05, 0.05, mullMat, 0, 0.06, 0.5, head);
+    box(0.2, 0.05, 0.05, mullMat, 0, 0.08, 0.55, head);
   }
   joints.head = head;
   // rompi hi-vis security (hanya tampil saat bertugas di gerbang)
@@ -513,6 +517,7 @@ function updateFutsalBall(dt) {
       key: a.key, name: a.name, status: s.status, state: o.state,
       activity: o.activity, pose: o.pose, speed: Math.round(o.speed * 10) / 10, returnRouteLen: o.returnRouteLen || null,
       pos: o.rig.position.toArray().map(n => Math.round(n * 10) / 10),
+      heading: Math.round(o.heading * 100) / 100,
       seatedVisible: s.avatar.visible, outdoorVisible: o.rig.visible,
     };
   });

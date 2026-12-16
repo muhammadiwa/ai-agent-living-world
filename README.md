@@ -161,6 +161,14 @@ belum masuk subset itu.
   spawn/despawn penumpang ditahan saat kamera menatap titiknya, yield
   berkelanjutan saat mobil parkir bergabung ke ring. Audit sisa 32 cek
   + menu 43 cek + migrasi PASS (2026-12-16).
+- Wajah agent (2026-12-16): sebelumnya muka polos (bola kulit + rambut
+  saja). Sekarang tiap agent punya wajah tekstur canvas pada patch bola
+  melengkung (`src/agents/face.ts`, 1 mesh per avatar, canvas bersama
+  meja + outdoor): mata + highlight, alis, hidung, mulut, blush, ciri khas
+  per agent (warna iris, bulu mata, freckles, tahi lalat, kumis Bima,
+  kacamata bertangkai Galih), dan ekspresi mengikuti status nyata
+  (working fokus, waiting netral, blocked khawatir, review mikir,
+  done senyum). Audit close-up `scripts/audit-face.mjs`.
 - Performa/kode tahap 2 (2026-12-16): avatar meja digabung per material
   di dalam grup avatarnya (278 → 90 mesh, toggle visible saat agent di
   luar tetap jalan), 42 droplet air mancur menjadi 1 InstancedMesh,
