@@ -212,7 +212,9 @@ function setView(name, instant = false) {
       .filter(p => p.x > 15 && p.x < 24)                  // di kabin lift
       .map(p => Math.round((p.y - EYE) / FH) + 1))].sort(),
   };
-  const needsLift = inCabin || ctx.currentFloor !== toFloor;
+  const needsLift = inCabin || (ctx.currentFloor !== toFloor
+    && !(ctx.currentFloor === 0 && toFloor === null)
+    && !(ctx.currentFloor === null && toFloor === 0));
   if (needsLift) {
     const steps = buildLiftJourney(ctx.currentFloor, toFloor, destPos, destTgt, v.fov, inCabin);
     startJourney(steps, () => {

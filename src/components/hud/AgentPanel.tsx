@@ -18,7 +18,7 @@ export function AgentPanel({ onFocus, onDemo, onReset }: {
           {panelCollapsed ? '+' : '–'}
         </button>
       </div>
-      <div className="sub">Status nyata, default idle. Klik nama untuk fokus kamera ke mejanya.</div>
+      <div className="sub">Status clone, default idle. Klik nama untuk fokus kamera ke agent-nya.</div>
       <div id="agent-list">
         {agents.map((a) => (
           <button key={a.key} className={`agent-row st-${a.status}`} data-agent={a.key}

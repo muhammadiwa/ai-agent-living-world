@@ -28,7 +28,7 @@ export function PipelinePanel({ open, onClose }: { open: boolean; onClose: () =>
   const qa = LAYOUT[6][0], dewi = LAYOUT[3][0];
   return (
     <section className={`sheet dark${open ? ' open' : ''}`} id="sheet-pipeline"
-      aria-label="Pipeline konten">
+      role="dialog" aria-modal="true" aria-label="Pipeline konten">
       <div className="sheet-head">
         <div>
           <h2>Pipeline Konten</h2>

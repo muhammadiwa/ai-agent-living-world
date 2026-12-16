@@ -3,11 +3,12 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 3845-3973), perilaku dipertahankan. */
 export function initAgentStatus(ctx: WorldContext) {
-  const { camera, controls, ring, AGENTS, STATUS_COLORS, agentState, recallAgent, drawPipeline, setInteriorFloor, flyKeys, insideL1, buildRoute, pointsToKeys, routeDuration, startJourney, buildLiftJourney } = ctx;
+  const { camera, controls, AGENTS, STATUS_COLORS, agentState, recallAgent, drawPipeline, setInteriorFloor, flyKeys, insideL1, insideRoom, FH, EYE, liftState, buildRoute, pointsToKeys, routeDuration, startJourney, buildLiftJourney } = ctx;
 // ---------- status nyata agent: panel UI + API console ----------
-function setAgentStatus(key, status, task = '', note = '') {
+function setAgentStatus(key, status, task = '', note = '', batch = false) {
+  if (!Object.prototype.hasOwnProperty.call(agentState, key)) return false;
+  if (!Object.prototype.hasOwnProperty.call(STATUS_COLORS, status)) return false;
   const s = agentState[key];
-  if (!s || !(status in STATUS_COLORS)) return false;
   const prevStatus = s.status;
   s.status = status; s.task = task || ''; s.note = note || '';
   s.updatedAt = new Date().toISOString();
@@ -20,13 +21,14 @@ function setAgentStatus(key, status, task = '', note = '') {
     s.out.ringMat.emissive.setHex(STATUS_COLORS[status]);
     if (status !== 'idle') recallAgent(key);           // HANYA idle boleh di luar
   }
-  drawPipeline();
+  if (!batch) drawPipeline();
   ctx.ui.onAgentStatus(agentState[key].data, prevStatus, status, s.task);
   return true;
 }
 function setTeamStatus(reports = []) {
   let ok = 0;
-  for (const r of reports) if (setAgentStatus(r.key, r.status, r.task, r.note)) ok++;
+  for (const r of reports) if (setAgentStatus(r.key, r.status, r.task, r.note, true)) ok++;
+  if (ok) drawPipeline();
   return ok;
 }
 function getTeamStatus() {
@@ -37,7 +39,18 @@ function getTeamStatus() {
   });
 }
 function focusAgent(key) {
-  const s = agentState[key]; if (!s) return false;
+  if (!Object.prototype.hasOwnProperty.call(agentState, key)) return false;
+  const s = agentState[key];
+  // interrupt journey/camAnim seperti setView: asal rute dari posisi kamera
+  // nyata, bukan currentFloor tujuan journey lama (kamera bisa tembus slab)
+  let inCabin = false;
+  if (ctx.camAnim || ctx.journey) {
+    const p = camera.position;
+    inCabin = p.x > 15 && p.x < 25 && p.z > -20 && p.z < -6;
+    ctx.currentFloor = insideRoom() ? Math.max(0, Math.min(3, Math.floor(p.y / FH)))
+      : inCabin ? Math.max(0, Math.min(3, Math.round((p.y - EYE) / FH))) : null;
+    ctx.camAnim = null; ctx.journey = null; liftState.moving = false;
+  }
   const a = s.data;
   const o = s.out;
   if (o && s.status === 'idle' && (o.state === 'activity' || o.state === 'leaving')) {
@@ -64,10 +77,10 @@ function focusAgent(key) {
     setInteriorFloor(0); ctx.currentFloor = 0;
     flyKeys([{ p: camera.position.clone(), t: controls.target.clone() },
              { p: pos, t: target }], 50, false, 1.4);
-  } else if (ctx.currentFloor !== null && ctx.currentFloor !== 0) {
-    // dari lantai atas: turun pakai lift seperti POV biasa
-    const from = ctx.currentFloor; ctx.currentFloor = 0;
-    startJourney(buildLiftJourney(from, 0, pos, target, 50, false),
+  } else if (inCabin || (ctx.currentFloor !== null && ctx.currentFloor !== 0)) {
+    // dari lantai atas / di kabin: turun pakai lift seperti POV biasa
+    const from = ctx.currentFloor ?? 0; ctx.currentFloor = 0;
+    startJourney(buildLiftJourney(from, 0, pos, target, 50, inCabin),
       () => setInteriorFloor(0));
   } else {
     const pts = buildRoute(ctx.currentFloor, 0, camera.position, pos);

@@ -66,6 +66,7 @@ function autoTimeName(date = new Date()) {
   return 'malam';
 }
 function setTimeMode(mode, instant = false) {
+  if (!['auto', 'siang', 'senja', 'malam'].includes(mode)) return timeState.current;
   timeState.mode = mode;
   const target = mode === 'auto' ? autoTimeName() : mode;
   timeState.current = target;

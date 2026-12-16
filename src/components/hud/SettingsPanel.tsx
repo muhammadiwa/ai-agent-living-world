@@ -10,7 +10,7 @@ export function SettingsPanel({ open, onClose, onQuality, onTimeMode, onReset }:
   const { quality, timeMode, fps } = useHud();
   return (
     <section className={`sheet${open ? ' open' : ''}`} id="sheet-pengaturan"
-      aria-label="Pengaturan">
+      role="dialog" aria-modal="true" aria-label="Pengaturan">
       <div className="sheet-head">
         <div>
           <h2>Pengaturan</h2>

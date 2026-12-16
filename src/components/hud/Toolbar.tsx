@@ -20,7 +20,7 @@ export function Toolbar({ view, onView }: {
   return (
     <nav className="toolbar pop" aria-label="Preset kamera">
       {VIEWS.map((v) => (
-        <button key={v.key} data-view={v.key}
+        <button key={v.key} data-view={v.key} aria-pressed={view === v.key}
           className={view === v.key ? 'active' : ''}
           onClick={() => onView(v.key)}>
           {v.label}

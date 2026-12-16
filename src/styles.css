@@ -19,6 +19,13 @@
   #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   button { font-family: inherit; }
   @keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+  /* rail/toolbar punya transform posisi sendiri; animasi generik pop-in
+     menimpanya (fill both) sehingga toolbar geser ke kanan & rail turun
+     sampai menu keluar layar di viewport kecil — pakai keyframe khusus. */
+  @keyframes pop-rail { from { opacity: 0; transform: translateY(calc(-50% + 8px)) scale(.98); } to { opacity: 1; transform: translateY(-50%); } }
+  @keyframes pop-toolbar { from { opacity: 0; transform: translate(-50%, 8px) scale(.98); } to { opacity: 1; transform: translateX(-50%); } }
+  .rail.pop { animation-name: pop-rail; }
+  .toolbar.pop { animation-name: pop-toolbar; }
   @keyframes pop-sheet { from { opacity: 0; transform: translate(-50%, -47%) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
   @keyframes pulse-dot { 0%,100% { box-shadow: 0 0 0 0 rgba(46,125,70,.45); } 50% { box-shadow: 0 0 0 6px rgba(46,125,70,0); } }
   @keyframes pulse-amber { 0%,100% { box-shadow: 0 0 0 0 rgba(232,161,60,.55); } 50% { box-shadow: 0 0 0 5px rgba(232,161,60,0); } }
@@ -94,7 +101,8 @@
     padding: 5px 10px; border-radius: 999px; white-space: nowrap;
     opacity: 0; pointer-events: none; transition: opacity .15s;
   }
-  .rail button:hover .tip { opacity: 1; }
+  .rail button:hover .tip, .rail button:focus-visible .tip { opacity: 1; }
+  button:focus-visible, select:focus-visible { outline: 3px solid rgba(232,115,12,.55); outline-offset: 2px; }
 
   /* ===== toolbar bawah pil kaca ===== */
   .toolbar {
@@ -284,6 +292,25 @@
   /* nav bawah mobile berlabel */
   .mobile-nav { display: none; }
 
+  /* viewport menengah: kartu judul + pil jam jangan tabrakan */
+  @media (max-width: 1020px) {
+    .hud-badge { display: none; }
+    .hud-title { max-width: calc(100vw - 380px); }
+  }
+  /* viewport pendek (panel artifact): rail ringkas agar tidak menabrak
+     kartu judul di atas dan toolbar di bawah */
+  @media (max-height: 620px) and (min-width: 761px) {
+    .rail { gap: 4px; padding: 6px; }
+    .rail button { width: 38px; height: 38px; }
+    .rail button svg { width: 18px; height: 18px; }
+    .hud-title { top: 12px; left: 12px; padding: 9px 14px 9px 9px; }
+    .hud-icon { width: 36px; height: 36px; border-radius: 12px; font-size: 18px; }
+    .hud-status { top: 12px; right: 12px; }
+    .toolbar { bottom: 12px; }
+    .hint { display: none; }
+    .agent-panel { top: 76px; max-height: calc(100vh - 160px); }
+  }
+
   @media (max-width: 760px) {
     .rail, .hint { display: none; }
     .hud-title { top: 12px; left: 12px; padding: 9px 14px 9px 9px; max-width: calc(100vw - 24px); }
@@ -291,10 +318,11 @@
     .hud-title h1 { font-size: 14.5px; }
     .hud-badge { display: none; }
     .hud-status { top: 74px; right: 12px; left: 12px; justify-content: center; font-size: 11.5px; padding: 7px 12px; }
-    .toolbar { bottom: 86px; left: 10px; right: 10px; transform: none; max-width: none; }
+    .toolbar { bottom: calc(86px + env(safe-area-inset-bottom)); left: 10px; right: 10px; transform: none; max-width: none; }
+    .toolbar.pop { animation-name: pop-in; }
     .toolbar button { padding: 8px 13px; font-size: 12.5px; }
     .mobile-nav {
-      position: fixed; left: 10px; right: 10px; bottom: 12px; z-index: 26;
+      position: fixed; left: 10px; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 26;
       display: flex; gap: 2px; padding: 6px;
       background: var(--glass); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
       border: 1px solid var(--line); border-radius: 26px; box-shadow: var(--shadow);

@@ -280,19 +280,23 @@ function buildRoute(fromFloor, toFloor, startPos, destPos) {
   const pts = [startPos.clone()];
   if (toFloor === null) {
     if (fromFloor === null) { pts.push(destPos.clone()); return pts; }
-    pts.push(...roomToLiftPoints(fromFloor));
-    pts.push(W(LIFT.x, floorEyeY(fromFloor), LIFT.z));
-    if (fromFloor > 0) pts.push(...liftPoints(fromFloor, 0));
-    pts.push(...liftToRoomPoints(0));
+    if (fromFloor > 0) {
+      pts.push(...roomToLiftPoints(fromFloor));
+      pts.push(W(LIFT.x, floorEyeY(fromFloor), LIFT.z));
+      pts.push(...liftPoints(fromFloor, 0));
+      pts.push(...liftToRoomPoints(0));
+    }
     pts.push(...exitBuildingPoints());
     pts.push(destPos.clone());
     return pts;
   }
   if (fromFloor === null) {
     pts.push(...enterBuildingPoints());
-    pts.push(W(LIFT.x, floorEyeY(0), LIFT.z));
-    if (toFloor > 0) pts.push(...liftPoints(0, toFloor));
-    pts.push(...liftToRoomPoints(toFloor));
+    if (toFloor > 0) {
+      pts.push(W(LIFT.x, floorEyeY(0), LIFT.z));
+      pts.push(...liftPoints(0, toFloor));
+      pts.push(...liftToRoomPoints(toFloor));
+    }
   } else if (fromFloor === toFloor) {
     // sesama lantai: langsung di dalam ruangan
   } else {

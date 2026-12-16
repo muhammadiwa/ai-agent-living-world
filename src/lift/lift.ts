@@ -17,9 +17,13 @@ function liftIndicatorTexture() {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return { c, t };
 }
+let lastIndicatorKey = '';
 function drawLiftIndicators() {
   const f = Math.max(0, Math.min(3, Math.round(liftState.y / FH))) + 1;
   const arrow = liftState.moving ? (liftState.dir > 0 ? '▲' : '▼') : '●';
+  const key = f + arrow;
+  if (key === lastIndicatorKey) return;   // jangan gambar/upload canvas tiap frame
+  lastIndicatorKey = key;
   for (const ind of ctx.liftIndicators) {
     const g = ind.c.getContext('2d')!;
     g.fillStyle = '#141c26'; g.fillRect(0, 0, 512, 160);
@@ -129,7 +133,8 @@ function applyLift() {
     for (const dy of [0.26, -0.26]) {
       const btn = cyl(0.13, 0.13, 0.12,
         M(0xffd9a0, { emissive: 0xffb45e, emissiveIntensity: 0.9 }), BW / 2 - 0.88, y0 + 2.5 + dy, LIFT.z + 2.2, shaft, 14);
-      btn.rotation.z = Math.PI / 2;
+      btn.material = btn.material.clone();   // material cache bersama: clone agar highlight per tombol
+    btn.rotation.z = Math.PI / 2;
     }
   }
   // ---- kabin lift kaca ----

@@ -142,6 +142,7 @@ function spawnPassenger(h, u, v, state) {
   obj.position.copy(haltePoint(h, u, v));
   const pax: any = { obj, halte: h, state, path: null, seg: 0, delay: 0, onDone: null, uv: [u, v] };
   h.passengers.push(pax);
+  if (peopleEvents.length > 4000) peopleEvents.splice(0, peopleEvents.length - 4000);
   peopleEvents.push({ type: 'spawn', state, halte: h.name,
     x: Math.round(obj.position.x * 10) / 10, z: Math.round(obj.position.z * 10) / 10 });
   return pax;
@@ -150,6 +151,7 @@ function removePassenger(pax) {
   peopleEvents.push({ type: 'despawn', state: pax.state, halte: pax.halte.name,
     x: Math.round(pax.obj.position.x * 10) / 10, z: Math.round(pax.obj.position.z * 10) / 10 });
   scene.remove(pax.obj);
+  pax.obj.traverse(o => { if (o.isMesh) o.geometry.dispose(); });   // material bersama dari cache, jangan dispose
   const arr = pax.halte.passengers;
   arr.splice(arr.indexOf(pax), 1);
 }

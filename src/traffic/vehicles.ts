@@ -89,7 +89,7 @@ addVehicle(-1, 420, true); addVehicle(-1, 365, false);
 const distAhead = (from, to) => ((to - from) % ROAD_LEN + ROAD_LEN) % ROAD_LEN;
 ctx.simTime = 0;
 const simEvents = [];   // bukti timing untuk audit: arrive/depart/boarding/dll
-const logEvent = (type, data = {}) => simEvents.push({ t: Math.round(ctx.simTime * 100) / 100, type, ...data });
+const logEvent = (type, data = {}) => { simEvents.push({ t: Math.round(ctx.simTime * 100) / 100, type, ...data }); if (simEvents.length > 4000) simEvents.splice(0, simEvents.length - 4000); };
 ctx.onBusArrive = null;
 const DWELL = 6.0;      // total bus berhenti di halte (detik)
 function doorAmountAt(dwell) {

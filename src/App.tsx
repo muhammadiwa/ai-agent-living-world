@@ -40,15 +40,16 @@ export function App() {
       apiRef.current?.setView('gedung');
     } else if (key === 'agent') {
       setHud({ sheet: null });
-      if (s.interiorMode) setHud({ agentHidden: !s.agentHidden });
-      else setHud({ agentOpen: !s.agentOpen, agentHidden: false });
+      const visible = (s.interiorMode || s.agentOpen) && !s.agentHidden;
+      if (visible) setHud({ agentOpen: false, agentHidden: true });
+      else setHud({ agentOpen: !s.interiorMode, agentHidden: false });
     } else {
       setHud({ sheet: s.sheet === key ? null : key });
     }
   };
 
-  const railActive: RailKey | null = hud.sheet
-    ?? ((hud.agentOpen || (hud.interiorMode && !hud.agentHidden)) ? 'agent' : null);
+  const agentVisible = (hud.interiorMode || hud.agentOpen) && !hud.agentHidden;
+  const railActive: RailKey | null = hud.sheet ?? (agentVisible ? 'agent' : null);
 
   const appClass = 'app'
     + (hud.interiorMode ? ' interior-mode' : '')

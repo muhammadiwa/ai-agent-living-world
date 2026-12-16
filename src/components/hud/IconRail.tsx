@@ -18,6 +18,7 @@ export function IconRail({ active, onRail }: {
     <nav className="rail pop" aria-label="Panel Living World">
       {ITEMS.map((it) => (
         <button key={it.key} type="button" data-rail={it.key} title={it.title}
+          aria-pressed={active === it.key}
           className={active === it.key ? 'active' : ''}
           onClick={() => onRail(it.key)}>
           {RailIcons[it.key]}
@@ -41,6 +42,7 @@ export function MobileNav({ active, onRail }: {
     <nav className="mobile-nav" aria-label="Panel Living World">
       {ITEMS.map((it) => (
         <button key={it.key} type="button" data-rail={it.key}
+          aria-pressed={active === it.key}
           className={active === it.key ? 'active' : ''}
           onClick={() => onRail(it.key)}>
           {RailIcons[it.key]}

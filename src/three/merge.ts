@@ -112,8 +112,10 @@ const mergeStats = mergeStatic();
 
 ctx.setQuality = (value) => {
   if (value === 'auto') { ctx.adaptiveQuality = true; return; }
+  const pr = parseFloat(value);
+  if (!Number.isFinite(pr) || pr <= 0) return;
   ctx.adaptiveQuality = false;
-  renderer.setPixelRatio(Math.min(parseFloat(value), devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(pr, devicePixelRatio || 1));
   resize();
 };
 

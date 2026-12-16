@@ -197,7 +197,7 @@ ctx.parkBarrier = undefined; ctx.parkBarrierAmount = 0;
   tSign.position.y = 4.15; tSign.castShadow = true; totem.add(tSign);
 }
 // mesin keadaan mobil parkir: ring -> belok masuk -> parkir -> keluar -> ring
-const parkState = { nextAt: 30, car: null, phase: 'idle', t: 0, curve: null, dur: 0, dwell: 0 };
+const parkState = { nextAt: 30, car: null, phase: 'idle', t: 0, curve: null, dur: 0, dwell: 0, heading: 0 };
 function parkCurve(pts) {
   const c = new THREE.CatmullRomCurve3(
     pts.map(([x, z]) => new THREE.Vector3(x, 0.2, z)), false, 'centripetal');
@@ -255,7 +255,7 @@ function updateParking(dt) {
     // di sini mulai belok begitu sampai titik awal kurva dan jalur aman
     if (distAhead(v.p, PARK_S - 16) > ROAD_LEN - 1.2 || distAhead(v.p, PARK_S - 16) < 0.6) {
       if (!parkClearToCross()) return;        // tunggu di ring, kendaraan lain antri
-      v.parkPhase = 'in'; ps.phase = 'in'; ps.t = 0;
+      v.parkPhase = 'in'; ps.phase = 'in'; ps.t = 0; ps.heading = v.obj.rotation.y;
       ps.curve = parkCurve(PARK_IN_PTS);
       ps.dur = ps.curve.getLength() / 5.6;
       logEvent('park-enter-start', { car: v.id });
@@ -269,13 +269,19 @@ function updateParking(dt) {
     const pos = ps.curve.getPointAt(e);
     const tan = ps.curve.getTangentAt(Math.min(0.999, e));
     v.obj.position.copy(pos);
-    v.obj.rotation.y = -Math.atan2(tan.z, tan.x);
+    // heading mengejar tangent dengan laju terbatas: tidak snap ~170° saat
+    // keluar slot / ~36° saat tiba
+    const want = -Math.atan2(tan.z, tan.x);
+    let diff = want - ps.heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    ps.heading += THREE.MathUtils.clamp(diff, -dt * 1.15, dt * 1.15);
+    v.obj.rotation.y = ps.heading;
     v.speed = ps.curve.getLength() / ps.dur * 1.6 * Math.sin(Math.PI * Math.min(1, u)) + 0.4;
     for (const w of v.obj.userData.wheels) w.rotation.y += v.speed * dt / 0.55;
     if (u >= 1) {
       if (ps.phase === 'in') {
         ps.phase = 'parked'; ps.dwell = 0; v.speed = 0;
-        v.obj.rotation.y = -Math.PI / 2;
         logEvent('park-parked', { car: v.id, slot: [PARK_SLOT.x, PARK_SLOT.z] });
       } else {
         // bergabung lagi ke ring di segmen timur, lajur luar
@@ -289,8 +295,14 @@ function updateParking(dt) {
   }
   if (ps.phase === 'parked') {
     ps.dwell += dt;
+    // luruskan heading ke arah slot perlahan, bukan snap
+    let diff = -Math.PI / 2 - ps.heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    ps.heading += THREE.MathUtils.clamp(diff, -dt * 0.7, dt * 0.7);
+    v.obj.rotation.y = ps.heading;
     if (ps.dwell > 42 && parkClearToMerge()) {
-      ps.phase = 'out'; ps.t = 0;
+      ps.phase = 'out'; ps.t = 0; ps.heading = v.obj.rotation.y;
       ps.curve = parkCurve(PARK_OUT_PTS);
       ps.dur = ps.curve.getLength() / 5.6;
       logEvent('park-exit-start', { car: v.id });

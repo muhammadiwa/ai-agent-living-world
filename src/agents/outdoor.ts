@@ -288,7 +288,7 @@ function scheduleOutdoor() {
       outClock.orderIdx++; continue;
     }
     const pool = eligibleAgents();
-    if (pool.length < need) return;
+    if (pool.length < need) { outClock.orderIdx++; continue; }   // coba aktivitas kapasitas-1 berikutnya
     outClock.orderIdx++;
     outClock.nextDepart = outClock.t + 5.5;            // berangkat bergantian
     if (need === 2) {

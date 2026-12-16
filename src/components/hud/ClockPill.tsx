@@ -6,7 +6,7 @@ function clockNow() {
   const hh = String(now.getHours()).padStart(2, '0');
   const mm = String(now.getMinutes()).padStart(2, '0');
   const h = now.getHours();
-  const phase = h < 5 ? 'Malam' : h < 11 ? 'Pagi' : h < 15 ? 'Siang' : h < 19 ? 'Sore' : 'Malam';
+  const phase = h < 6 ? 'Malam' : h < 11 ? 'Pagi' : h < 16.5 ? 'Siang' : h < 19 ? 'Senja' : 'Malam';   // selaras autoTimeName scene
   return { clock: `${hh}:${mm}`, phase };
 }
 

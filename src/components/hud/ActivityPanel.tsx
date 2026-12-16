@@ -4,7 +4,7 @@ export function ActivityPanel({ open, onClose }: { open: boolean; onClose: () =>
   const { activity } = useHud();
   return (
     <section className={`sheet${open ? ' open' : ''}`} id="sheet-aktivitas"
-      aria-label="Aktivitas agent">
+      role="dialog" aria-modal="true" aria-label="Aktivitas agent">
       <div className="sheet-head">
         <div>
           <h2>Aktivitas</h2>

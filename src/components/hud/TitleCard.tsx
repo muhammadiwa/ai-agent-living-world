@@ -6,7 +6,7 @@ export function TitleCard() {
         <h1>AI Agent Living World</h1>
         <div className="hud-live"><span className="live-dot" />LIVE · status clone nyata</div>
       </div>
-      <span className="hud-badge">Slice 10 · POV Jalan</span>
+      <span className="hud-badge">React + TypeScript</span>
     </header>
   );
 }
