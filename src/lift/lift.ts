@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 2954-3140), perilaku dipertahankan. */
 export function buildLift(ctx: WorldContext) {
-  const { canvas, M, box, cyl, signTexture, office, BW, FH, FLOORS, BH, wallMat, STAIR_DOOR_Z, mullMat, roofMat, limb } = ctx;
+  const { M, box, cyl, signTexture, office, BW, FH, FLOORS, BH, wallMat, STAIR_DOOR_Z, mullMat, roofMat, limb } = ctx;
 // ---------- lift kaca timur (menggantikan menara tangga) ----------
 // lokal office: shaft x 24..31, z 1.2..9.8; kabin di tengah z=6.9 sejajar
 // bukaan pintu timur tiap lantai. Pintu shaft per lantai + pintu kabin

@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 1115-1414), perilaku dipertahankan. */
 export function buildParking(ctx: WorldContext) {
-  const { scene, M, box, cyl, signTexture, glassMat, mullMat, fenceMat, ring, ROAD_LEN, dashMat, vehicle, traffic, distAhead, simEvents, logEvent, updateTraffic } = ctx;
+  const { scene, M, box, cyl, signTexture, glassMat, mullMat, fenceMat, ROAD_LEN, roadPoint, dashMat, vehicle, traffic, distAhead, simEvents, logEvent } = ctx;
 // ---------- parkir kecil timur (mobil diam, barrier tertutup) ----------
 {
   const slab = box(36, 0.2, 15, M(0x4a5058, { roughness: 0.96 }), 52, 0.1, 25);
@@ -197,7 +197,7 @@ ctx.parkBarrier = undefined; ctx.parkBarrierAmount = 0;
   tSign.position.y = 4.15; tSign.castShadow = true; totem.add(tSign);
 }
 // mesin keadaan mobil parkir: ring -> belok masuk -> parkir -> keluar -> ring
-const parkState = { nextAt: 30, car: null, phase: 'idle', t: 0, curve: null, dur: 0, dwell: 0, heading: 0 };
+const parkState: any = { nextAt: 30, car: null, phase: 'idle', t: 0, curve: null, dur: 0, dwell: 0, heading: 0, yielding: false, yieldTime: 0, minMergeGap: null };
 function parkCurve(pts) {
   const c = new THREE.CatmullRomCurve3(
     pts.map(([x, z]) => new THREE.Vector3(x, 0.2, z)), false, 'centripetal');
@@ -220,6 +220,14 @@ function parkClearToCross() {
 function parkClearToMerge() {
   return parkClearToCross() && !traffic.some(o => o.dir > 0 && o !== parkState.car &&
     !o.parkPhase && (distAhead(o.p, PARK_S + 16) < 42 || distAhead(PARK_S + 16, o.p) < 36));
+}
+// Cek merge yang lebih ketat untuk yield di mulut entrance: dari titik yield
+// (x~76) mobil masih butuh ~3 dtk sampai bergabung di ring, kendaraan ring
+// 13,5/dtk menempuh ~40 dalam waktu itu — jadi kendaraan yang <58 di
+// belakang titik merge harus ditunggu, bukan hanya <42 seperti cek awal.
+function parkClearToMergeStrict() {
+  return parkClearToCross() && !traffic.some(o => o.dir > 0 && o !== parkState.car &&
+    !o.parkPhase && (distAhead(o.p, PARK_S + 16) < 58 || distAhead(PARK_S + 16, o.p) < 30));
 }
 function updateParking(dt) {
   const ps = parkState;
@@ -263,7 +271,35 @@ function updateParking(dt) {
     return;
   }
   if (ps.phase === 'in' || ps.phase === 'out') {
-    ps.t += dt;
+    // Yield merge berkelanjutan: keamanan merge TIDAK hanya dicek saat mulai
+    // keluar slot — kendaraan ring bisa tiba di titik merge selama ~8 dtk
+    // manuver keluar. Di mulut entrance (x 68..75,8, sebelum masuk jalan)
+    // laju manuver melambat sampai berhenti bila merge belum aman menurut
+    // cek ketat; sesudah x>75,8 mobil sudah committed dan menyelesaikan
+    // merge (kendaraan belakang ring mengerem lewat logika leader).
+    // Titik yield x=75,8: buritan mobil (panjang 5,6) di ~78,6, belum masuk
+    // lajur dalam ring (tepi bus dir-1 di x~79,6).
+    let rate = 1;
+    ps.yielding = false;
+    if (ps.phase === 'out') {
+      const cx = v.obj.position.x;
+      if (cx > 68 && cx <= 75.8 && !parkClearToMergeStrict()) {
+        rate = THREE.MathUtils.clamp((75.8 - cx) / 7, 0, 1);
+        ps.yielding = rate < 0.98;
+        if (ps.yielding) ps.yieldTime = (ps.yieldTime || 0) + dt;
+      }
+      // audit: jarak terdekat mobil merge ke kendaraan lain (posisi jalan
+      // eksak dari roadPoint, bukan obj.position yang basi saat stepSim)
+      for (const o of traffic) {
+        if (o === v || o.parkPhase) continue;
+        const rp = roadPoint(o.dir * o.p);
+        const ox = rp.x + (-rp.tz) * o.lane;
+        const oz = rp.z + rp.tx * o.lane;
+        const d = Math.hypot(v.obj.position.x - ox, v.obj.position.z - oz);
+        if (d < (ps.minMergeGap ?? Infinity)) ps.minMergeGap = d;
+      }
+    }
+    ps.t += dt * rate;
     const u = Math.min(1, ps.t / ps.dur);
     const e = u * u * u * (u * (u * 6 - 15) + 10);       // smootherstep
     const pos = ps.curve.getPointAt(e);
@@ -277,7 +313,7 @@ function updateParking(dt) {
     while (diff < -Math.PI) diff += Math.PI * 2;
     ps.heading += THREE.MathUtils.clamp(diff, -dt * 1.15, dt * 1.15);
     v.obj.rotation.y = ps.heading;
-    v.speed = ps.curve.getLength() / ps.dur * 1.6 * Math.sin(Math.PI * Math.min(1, u)) + 0.4;
+    v.speed = (ps.curve.getLength() / ps.dur * 1.6 * Math.sin(Math.PI * Math.min(1, u)) + 0.4) * rate;
     for (const w of v.obj.userData.wheels) w.rotation.y += v.speed * dt / 0.55;
     if (u >= 1) {
       if (ps.phase === 'in') {
@@ -303,6 +339,7 @@ function updateParking(dt) {
     v.obj.rotation.y = ps.heading;
     if (ps.dwell > 42 && parkClearToMerge()) {
       ps.phase = 'out'; ps.t = 0; ps.heading = v.obj.rotation.y;
+      ps.minMergeGap = Infinity; ps.yieldTime = 0; ps.yielding = false;
       ps.curve = parkCurve(PARK_OUT_PTS);
       ps.dur = ps.curve.getLength() / 5.6;
       logEvent('park-exit-start', { car: v.id });
@@ -312,6 +349,13 @@ function updateParking(dt) {
 (window as any).__parkingAudit = () => ({
   phase: parkState.phase, car: parkState.car ? parkState.car.id : null,
   barrier: Math.round(ctx.parkBarrierAmount * 100) / 100,
+  yielding: !!parkState.yielding,
+  yieldTime: Math.round((parkState.yieldTime || 0) * 10) / 10,
+  minMergeGap: parkState.minMergeGap == null || !isFinite(parkState.minMergeGap)
+    ? null : Math.round(parkState.minMergeGap * 10) / 10,
+  mergeClearStrict: parkClearToMergeStrict(),
+  dwell: Math.round(parkState.dwell * 10) / 10,
+  mergeP: Math.round((PARK_S + 16) * 10) / 10,
   carPos: parkState.car ? parkState.car.obj.position.toArray().map(n => Math.round(n * 10) / 10) : null,
   events: simEvents.filter(e => e.type.startsWith('park') || e.type.startsWith('barrier')),
 });

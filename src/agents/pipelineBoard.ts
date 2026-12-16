@@ -4,7 +4,7 @@ import { PIPE_COLS } from './pipelineData';
 
 /** Modul hasil migrasi dari main.js (baris 3141-3237), perilaku dipertahankan. */
 export function buildPipelineBoard(ctx: WorldContext) {
-  const { canvas, M, box, mullMat, interior, STATUS_COLORS, agentState } = ctx;
+  const { M, box, mullMat, interior, STATUS_COLORS, agentState } = ctx;
 // ---------- papan pipeline dinding belakang (gaya n8n) ----------
 const pipeCanvas = document.createElement('canvas');
 pipeCanvas.width = 2048; pipeCanvas.height = 280;

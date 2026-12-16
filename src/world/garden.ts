@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 1415-1718), perilaku dipertahankan. */
 export function buildGarden(ctx: WorldContext) {
-  const { scene, M, box, cyl, signTexture, rnd, mullMat, plaza, pathSeg, shrub, cafe, futsal } = ctx;
+  const { scene, M, box, cyl, signTexture, rnd, mullMat, pathSeg, shrub, cafe } = ctx;
 // ---------- pohon & lampu taman ----------
 const trunkMat = M(0x6e4f33, { roughness: 1 });
 const leafCols = [0x4e8f4a, 0x5da355, 0x3f7d44, 0x74b364];

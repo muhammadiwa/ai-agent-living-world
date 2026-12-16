@@ -1,4 +1,5 @@
 import { setHud, useHud } from '../../state/store';
+import { readablePair } from './contrast';
 
 export function AgentPanel({ onFocus, onDemo, onReset }: {
   onFocus: (key: string) => void;
@@ -23,7 +24,7 @@ export function AgentPanel({ onFocus, onDemo, onReset }: {
         {agents.map((a) => (
           <button key={a.key} className={`agent-row st-${a.status}`} data-agent={a.key}
             title={`Fokus ke ${a.name}`} onClick={() => onFocus(a.key)}>
-            <span className="agent-avatar" style={{ background: a.colorHex }}>{a.name[0]}</span>
+            <span className="agent-avatar" style={readablePair(a.colorHex)}>{a.name[0]}</span>
             <span className="agent-main">
               <span className="agent-line">
                 <span className="agent-name">{a.name}</span>

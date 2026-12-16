@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 840-1114), perilaku dipertahankan. */
 export function initPassengers(ctx: WorldContext) {
-  const { scene, M, box, cyl, signTexture, rnd, plaza, pathSeg, ROAD_FRONT, ROAD_BACK, ROAD_LEN, traffic, logEvent } = ctx;
+  const { scene, camera, M, box, cyl, signTexture, rnd, pathSeg, ROAD_FRONT, ROAD_BACK, ROAD_LEN, traffic, logEvent } = ctx;
 // ---------- halte bus + antrian penumpang ----------
 // Koordinat lokal halte: u = searah perjalanan bus yang berhenti di halte ini
 // (pintu depan bus di u=+4.2, pintu belakang u=-4.2), v = dari garis tengah
@@ -137,17 +137,34 @@ function startWalk(pax, pts, state, onDone) {
   pax.seg = 0; pax.state = state; pax.onDone = onDone || null;
 }
 const peopleEvents = [];   // audit: posisi spawn/despawn tiap orang
-function spawnPassenger(h, u, v, state) {
+// Spawn/despawn tidak boleh terlihat "pop" bila kamera persis di titiknya
+// (lobi gedung, ujung taman belakang, pintu bus). Bila kamera dekat titik
+// spawn, penumpang ditahan tak terlihat & tidak bergerak sampai kamera
+// menjauh (histeresis 13 -> 17). Penumpang datang (arriving) ditahan tanpa
+// batas: antrian memang belum terisi selama kamera mengawasi lobi, itu
+// lebih masuk akal daripada orang muncul dari udara. Penumpang turun dari
+// bus dibatasi 1,2 dtk agar tetap keluar selagi bus berhenti; sesudah itu
+// ia muncul di bukaan pintu bus (seperti memang keluar dari dalam bus).
+const SPAWN_HOLD_RADIUS = 13;
+const SPAWN_RELEASE_RADIUS = 17;
+const DESPAWN_HOLD_CAP = 20;   // berdiri di lobi/taman maks 20 dtk lalu pergi
+function spawnPassenger(h, u, v, state, holdCap = Infinity) {
   const obj = person();
   obj.position.copy(haltePoint(h, u, v));
   const pax: any = { obj, halte: h, state, path: null, seg: 0, delay: 0, onDone: null, uv: [u, v] };
+  if (camera.position.distanceTo(obj.position) < SPAWN_HOLD_RADIUS) {
+    pax.spawnHold = true;
+    pax.holdT = 0;
+    pax.holdCap = holdCap;
+    obj.visible = false;
+  }
   h.passengers.push(pax);
   if (peopleEvents.length > 4000) peopleEvents.splice(0, peopleEvents.length - 4000);
-  peopleEvents.push({ type: 'spawn', state, halte: h.name,
+  peopleEvents.push({ type: 'spawn', state, halte: h.name, held: !!pax.spawnHold,
     x: Math.round(obj.position.x * 10) / 10, z: Math.round(obj.position.z * 10) / 10 });
   return pax;
 }
-function removePassenger(pax) {
+function doRemovePassenger(pax) {
   peopleEvents.push({ type: 'despawn', state: pax.state, halte: pax.halte.name,
     x: Math.round(pax.obj.position.x * 10) / 10, z: Math.round(pax.obj.position.z * 10) / 10 });
   scene.remove(pax.obj);
@@ -155,12 +172,26 @@ function removePassenger(pax) {
   const arr = pax.halte.passengers;
   arr.splice(arr.indexOf(pax), 1);
 }
+function removePassenger(pax, holdIfWatched = false) {
+  // akhir perjalanan di lobi/taman: bila kamera mengawasi titik itu, orang
+  // berdiri dulu (masuk akal di lobi) sampai kamera menjauh / cap tercapai,
+  // bukan menghilang di depan mata. Naik bus tidak ditahan (di dalam bus,
+  // dan menahan akan mengganjal pertukaran penumpang).
+  if (holdIfWatched && !pax.despawnHold
+      && camera.position.distanceTo(pax.obj.position) < SPAWN_HOLD_RADIUS) {
+    pax.despawnHold = true;
+    pax.holdT = 0;
+    return;
+  }
+  doRemovePassenger(pax);
+}
 (window as any).__peopleAudit = () => ({
   events: peopleEvents.slice(),
   // spawn/despawn dalam radius 12 dari gerbang (-8,25): harus kosong
   nearGate: peopleEvents.filter(e => Math.hypot(e.x + 8, e.z - 25) < 12),
   positions: HALTES.flatMap(h => h.passengers.map(p => ({
     id: p.obj.id, halte: h.name, state: p.state,
+    visible: p.obj.visible, spawnHold: !!p.spawnHold, despawnHold: !!p.despawnHold,
     x: Math.round(p.obj.position.x * 10) / 10,
     z: Math.round(p.obj.position.z * 10) / 10 }))),
 });
@@ -195,7 +226,7 @@ ctx.onBusArrive = (bus, h) => {
   h.exchange = exchange;
   // 2 turun lewat pintu belakang (u=-4.2)
   for (let i = 0; i < 2; i++) {
-    const pax = spawnPassenger(h, -4.2, 3.6, 'alighting');
+    const pax = spawnPassenger(h, -4.2, 3.6, 'alighting', 1.2);
     pax.delay = 0.65 + i * 0.4;
     pax.speed = 6.1;   // turun + menyeberang zebra sebelum bus berangkat
     const toGate = h === HALTES[0];
@@ -206,7 +237,7 @@ ctx.onBusArrive = (bus, h) => {
       : [[-4.2, 6.2], [7.2, 6.6], [7.2, 12.5], [off, 18]],
     'alighting', () => {
       logEvent('alighting-done', { halte: h.name });
-      removePassenger(pax);
+      removePassenger(pax, true);   // ditahan bila kamera di lobi/taman tujuan
     });
     pax.clearCheck = toGate
       ? uv => uv[1] < -8        // sudah menyeberang zebra, keluar jalan
@@ -237,6 +268,25 @@ function updatePassengers(dt) {
   for (const h of HALTES) {
     for (const pax of [...h.passengers]) {
       const limbs = pax.obj.userData.limbs;
+      if (pax.spawnHold) {
+        pax.holdT += dt;
+        if (camera.position.distanceTo(pax.obj.position) > SPAWN_RELEASE_RADIUS
+            || pax.holdT > pax.holdCap) {
+          pax.spawnHold = false;
+          pax.obj.visible = true;
+        } else continue;   // tak terlihat & tidak bergerak selama ditahan
+      }
+      if (pax.despawnHold) {
+        pax.holdT += dt;
+        if (camera.position.distanceTo(pax.obj.position) > SPAWN_RELEASE_RADIUS
+            || pax.holdT > DESPAWN_HOLD_CAP) {
+          doRemovePassenger(pax);
+        } else {
+          // berdiri menunggu di lobi/taman: goyangan halus saja
+          pax.obj.position.y = Math.abs(Math.sin(ctx.simTime * 1.6 + pax.obj.userData.phase)) * 0.03;
+        }
+        continue;
+      }
       if (pax.delay > 0) { pax.delay -= dt; continue; }
       if (!pax.path || pax.seg >= pax.path.length) {
         // diam di antrian: goyangan halus saja

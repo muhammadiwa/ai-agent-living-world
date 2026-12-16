@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 1995-2262), perilaku dipertahankan. */
 export function buildAgents(ctx: WorldContext) {
-  const { canvas, sky, M, cachedGeo, box, cyl, rnd, mullMat, plaza, ring, data, interior } = ctx;
+  const { M, cachedGeo, box, cyl, rnd, mullMat, interior } = ctx;
 // ---------- 10 agent clone + meja kerja L1 ----------
 const AGENTS = [
   // posisi & warna aksen sama seperti space: Orchestrator di ruang kaca kiri-belakang,
@@ -209,7 +209,7 @@ for (const agent of AGENTS) {
   blob(0.72, 0.34, 0.5, shirt, 0, 2.52, 0.1, av);                             // bahu membulat
   cyl(0.2, 0.24, 0.42, skin, 0, 2.82, 0.02, av);                              // leher
   blob(0.6, 0.36, 0.48, pants, 0, 1.3, 0.12, av);                             // panggul membulat
-  const head = blob(0.52, 0.58, 0.54, skin, 0, 3.2, -0.02, av);
+  blob(0.52, 0.58, 0.54, skin, 0, 3.2, -0.02, av);
   for (const sx of [-1, 1]) blob(0.1, 0.14, 0.08, skin, sx * 0.52, 3.18, 0.02, av); // telinga
   const hairMat = M(agent.hair, { roughness: 0.95 });
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.57, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
@@ -230,7 +230,7 @@ for (const agent of AGENTS) {
   if (agent.style === 'cap') {
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), accent);
     cap.position.set(0, 3.3, 0.02); av.add(cap);
-    const brim = blob(0.38, 0.05, 0.32, accent, 0, 3.4, -0.58, av);           // lidah topi membulat
+    blob(0.38, 0.05, 0.32, accent, 0, 3.4, -0.58, av);           // lidah topi membulat
   }
   if (agent.style === 'beard') {
     const beard = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 12), hairMat);

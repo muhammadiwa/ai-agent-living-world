@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 520-558), perilaku dipertahankan. */
 export function buildFutsal(ctx: WorldContext) {
-  const { canvas, scene, M, box, cyl } = ctx;
+  const { scene, M, box, cyl } = ctx;
 // ---------- lapangan futsal (timur) ----------
 const futsal = new THREE.Group(); futsal.position.set(50, 0, -8); scene.add(futsal);
 function courtTexture() {

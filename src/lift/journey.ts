@@ -10,6 +10,9 @@ const cabinWorld = f => W(LIFT.x, floorEyeY(f), LIFT.z);
 const lobbyWorld = f => W(18.2, floorEyeY(f), LIFT.z);
 const eastView = f => new THREE.Vector3(48, floorEyeY(f) - 0.4, LIFT.z - 20);
 function startJourney(steps, onDone) {
+  // orbit mati selama seluruh journey lift (termasuk fase tunggu/ride yang
+  // tidak memakai camAnim); diaktifkan lagi di advanceJourney saat selesai
+  controls.enabled = false;
   ctx.journey = { steps, i: 0, t: 0, phase: null, fromY: 0, toY: 0, dur: 0, onDone };
   advanceJourney();
 }
@@ -18,6 +21,7 @@ function advanceJourney() {
   const step = ctx.journey.steps[ctx.journey.i];
   if (!step) {
     const done = ctx.journey.onDone; ctx.journey = null;
+    if (!ctx.camAnim) controls.enabled = true;
     if (done) done();
     return;
   }

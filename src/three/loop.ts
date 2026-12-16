@@ -71,6 +71,8 @@ function tick() {
       controls.target.copy(anim.destTgt);
       const done = anim.onDone; ctx.camAnim = null;
       if (done) done();
+      // POV selesai dan tidak lanjut journey: orbit aktif lagi
+      if (!ctx.camAnim && !ctx.journey) controls.enabled = true;
     }
   }
   // pintu geser otomatis: terbuka saat kamera POV mendekat, menutup setelah lewat
@@ -82,14 +84,22 @@ function tick() {
     });
     // penumpang bus yang jalan masuk/keluar gedung juga membuka pintu utama
     const paxNear = HALTES[0].passengers.some(p =>
-      p.obj.position.distanceTo(door.center) < 8);
+      !p.spawnHold && p.obj.position.distanceTo(door.center) < 8);
     const near = camera.position.distanceTo(door.center) < 14 || agentNear || paxNear;
     door.amount += ((near ? 1 : 0) - door.amount) * Math.min(1, rawDt * 4.6);
     const k = door.amount * door.amount * (3 - 2 * door.amount);
     for (const leaf of door.leaves)
       leaf.m.position[leaf.axis] = leaf.closed + (leaf.open - leaf.closed) * k;
   }
-  controls.update();
+  // Selama POV/journey: JANGAN controls.update() — update tetap menerapkan
+  // sisa damping/pan/zoom + clamp polar/jarak walau enabled=false, itu yang
+  // melawan animasi (jitter). Cukup lookAt target yang diatur POV/journey.
+  if (ctx.camAnim || ctx.journey) {
+    controls.enabled = false;
+    camera.lookAt(controls.target);
+  } else {
+    controls.update();
+  }
   if (!ctx.camAnim) ctx.camRoll *= Math.max(0, 1 - rawDt * 5);  // roll reda saat diam
   if (Math.abs(ctx.camRoll) > 1e-5) camera.rotateZ(ctx.camRoll);   // miring badan mengikuti sway
   if (ctx.interiorFloor !== null && !ctx.camAnim) {
@@ -118,6 +128,7 @@ function tick() {
   }
 }
 ctx.startLoop = tick;
+(window as any).__controlsEnabled = () => controls.enabled;
 
   Object.assign(ctx, { clock, PR_STEPS, adaptQuality, _tgt, _want, _wp, tick });
 }

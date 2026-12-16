@@ -1,5 +1,6 @@
 import { PIPE_COLS } from '../../agents/pipelineData';
 import { useHud } from '../../state/store';
+import { STATUS_BADGE_BG, readablePair } from './contrast';
 
 const LAYOUT = PIPE_COLS.map((col, i) => col.map((n, j) => ({
   ...n,
@@ -52,6 +53,9 @@ export function PipelinePanel({ open, onClose }: { open: boolean; onClose: () =>
             const badge = a ? a.statusLabel.toUpperCase()
               : (n.label === 'Human' ? 'GERBANG' : 'BRIEF');
             const col = a ? a.colorHex : (n.label === 'Human' ? '#e8a13c' : '#98a2b3');
+            // badge teks 9px: bg versi gelap sekeluarga hue (>=4,5:1 teks putih)
+            const badgeBg = a ? (STATUS_BADGE_BG[a.status] ?? stHex)
+              : (n.label === 'Human' ? STATUS_BADGE_BG.working : STATUS_BADGE_BG.idle);
             return (
               <div key={n.label}
                 className={`pipe-node${n.label === 'Human' ? ' gate' : ''}`}
@@ -60,11 +64,11 @@ export function PipelinePanel({ open, onClose }: { open: boolean; onClose: () =>
                   borderColor: a && a.status !== 'idle' ? stHex : undefined,
                 }}>
                 <div className="pn-top">
-                  <span className="pn-icon" style={{ background: col }}>{n.icon}</span>
+                  <span className="pn-icon" style={readablePair(col)}>{n.icon}</span>
                   <span className="pn-name">{n.label}</span>
                 </div>
                 <div className="pn-sub">{n.sub}</div>
-                <span className="pn-badge" style={{ background: stHex }}>{badge}</span>
+                <span className="pn-badge" style={{ background: badgeBg }}>{badge}</span>
               </div>
             );
           })}

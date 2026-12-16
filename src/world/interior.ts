@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 1819-1994), perilaku dipertahankan. */
 export function buildInterior(ctx: WorldContext) {
-  const { canvas, M, box, cyl, signTexture, rnd, office, BW, BD, FH, STAIR_DOOR_Z, mullMat, flowerCols, trunkMat, leafCols } = ctx;
+  const { M, box, cyl, signTexture, rnd, office, BW, BD, FH, STAIR_DOOR_Z, mullMat, trunkMat, leafCols } = ctx;
 // ---------- interior L1: kantor creative agency ----------
 // koordinat lokal office: x -24..24, z -14 (belakang) .. +14 (fasad/pintu masuk)
 const interior = new THREE.Group(); office.add(interior);

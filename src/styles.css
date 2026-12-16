@@ -3,8 +3,9 @@
     --glass: rgba(255, 252, 245, .94);
     --solid: #fffcf5;
     --ink: #22303a;
-    --dim: #66788a;
+    --dim: #5d6d7d;   /* teks kecil di atas kaca krem: 5,19:1 (sebelumnya 4,44:1) */
     --accent: #e8730c;
+    --accent-strong: #9a4a00;  /* bg oranye berteks putih / teks oranye kecil: >=4,5:1 */
     --accent-soft: #ffe3c2;
     --green: #2e7d46;
     --red: #d64545;
@@ -86,15 +87,15 @@
     display: grid; place-items: center; transition: background .18s, color .18s;
   }
   .rail button svg { width: 21px; height: 21px; }
-  .rail button:hover { background: var(--accent-soft); color: var(--accent); }
-  .rail button.active { background: var(--accent); color: #fff; }
+  .rail button:hover { background: var(--accent-soft); color: var(--accent-strong); }
+  .rail button.active { background: var(--accent-strong); color: #fff; }
   .rail .rail-badge {
     position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px;
-    border-radius: 999px; background: var(--accent); color: #fff;
+    border-radius: 999px; background: var(--accent-strong); color: #fff;
     font-size: 10px; font-weight: 800; display: grid; place-items: center;
     border: 2px solid var(--solid);
   }
-  .rail button.active .rail-badge { background: #fff; color: var(--accent); }
+  .rail button.active .rail-badge { background: #fff; color: var(--accent-strong); }
   .rail button .tip {
     position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
     background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 600;
@@ -116,10 +117,10 @@
   .toolbar button {
     appearance: none; border: 0; cursor: pointer;
     font-size: 13px; font-weight: 700; color: var(--dim); background: transparent;
-    padding: 9px 16px; white-space: nowrap; border-radius: 999px; transition: background .18s, color .18s;
+    padding: 9px 16px; min-height: 40px; white-space: nowrap; border-radius: 999px; transition: background .18s, color .18s;
   }
-  .toolbar button:hover { background: var(--accent-soft); color: var(--accent); }
-  .toolbar button.active { background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(232,115,12,.35); }
+  .toolbar button:hover { background: var(--accent-soft); color: var(--accent-strong); }
+  .toolbar button.active { background: var(--accent-strong); color: #fff; box-shadow: 0 6px 16px rgba(232,115,12,.35); }
   .hint {
     position: fixed; right: 18px; bottom: 86px; z-index: 15; font-size: 11.5px; font-weight: 600;
     color: var(--dim); background: var(--glass); border: 1px solid var(--line);
@@ -140,19 +141,19 @@
   .agent-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   #panel-toggle {
     appearance: none; cursor: pointer; flex: 0 0 auto;
-    width: 28px; height: 28px; border-radius: 50%; line-height: 1; font-size: 16px; font-weight: 700;
-    background: var(--accent-soft); color: var(--accent); border: 0;
+    width: 40px; height: 40px; border-radius: 50%; line-height: 1; font-size: 16px; font-weight: 700;
+    background: var(--accent-soft); color: var(--accent-strong); border: 0;
   }
   #panel-toggle:hover { background: #ffd9ae; }
   .agent-panel.collapsed { width: auto; }
   .agent-panel.collapsed .sub, .agent-panel.collapsed #agent-list,
   .agent-panel.collapsed .agent-actions { display: none; }
   .agent-panel .sub { font-size: 11px; color: var(--dim); margin: 3px 0 10px; line-height: 1.45; }
-  #agent-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; }
+  #agent-list { overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding-right: 2px; }
   .agent-row {
     appearance: none; border: 1px solid transparent; cursor: pointer; text-align: left;
     display: flex; align-items: center; gap: 9px; width: 100%;
-    background: rgba(255,255,255,.55); color: inherit; padding: 6px 9px; border-radius: var(--radius-input);
+    background: rgba(255,255,255,.55); color: inherit; padding: 5px 9px; min-height: 40px; border-radius: var(--radius-input);
     transition: background .15s, border-color .15s;
   }
   .agent-row:hover { background: #fff; border-color: var(--line); }
@@ -171,19 +172,20 @@
     flex: 0 0 auto; font-size: 9.5px; font-weight: 800; letter-spacing: .03em;
     border-radius: 999px; padding: 2px 8px; color: #fff;
   }
-  .st-idle .agent-status { background: #8a97a5; }
-  .st-working .agent-status { background: #e8a13c; animation: pulse-amber 1.6s infinite; }
-  .st-waiting .agent-status { background: #38bdf8; }
-  .st-blocked .agent-status, .st-failed .agent-status { background: var(--red); }
-  .st-review .agent-status { background: #8b5cf6; }
-  .st-done .agent-status { background: #10b981; }
+  .st-idle .agent-status { background: #68717c; }
+  .st-working .agent-status { background: #976927; animation: pulse-amber 1.6s infinite; }
+  .st-waiting .agent-status { background: #247ba1; }
+  .st-blocked .agent-status { background: #cb4242; }
+  .st-failed .agent-status { background: #b91c1c; }
+  .st-review .agent-status { background: #8457ea; }
+  .st-done .agent-status { background: #0b825a; }
   .agent-actions { display: flex; gap: 6px; margin-top: 10px; }
   .agent-actions button {
     appearance: none; cursor: pointer; flex: 1;
-    font-size: 11px; font-weight: 700; padding: 8px 4px; border-radius: 999px; border: 0;
+    font-size: 11px; font-weight: 700; padding: 8px 4px; min-height: 40px; border-radius: 999px; border: 0;
   }
-  #demo-status { background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(232,115,12,.3); }
-  #demo-status:hover { background: #d1660a; }
+  #demo-status { background: var(--accent-strong); color: #fff; box-shadow: 0 6px 16px rgba(232,115,12,.3); }
+  #demo-status:hover { background: #7f3e00; }
   #reset-status { background: rgba(34,48,58,.07); color: var(--ink); }
   #reset-status:hover { background: rgba(34,48,58,.13); }
 
@@ -208,7 +210,7 @@
   .sheet-head .sheet-sub { font-size: 11.5px; color: var(--dim); margin-top: 1px; }
   .sheet-close {
     margin-left: auto; appearance: none; border: 0; cursor: pointer; flex: 0 0 auto;
-    width: 32px; height: 32px; border-radius: 50%; font-size: 16px; font-weight: 700;
+    width: 40px; height: 40px; border-radius: 50%; font-size: 16px; font-weight: 700;
     background: rgba(34,48,58,.07); color: var(--ink);
   }
   .sheet-close:hover { background: rgba(34,48,58,.14); }
@@ -274,15 +276,15 @@
   .set-row .set-ctl { margin-left: auto; flex: 0 0 auto; }
   .set-row select {
     font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
-    padding: 9px 13px; border-radius: var(--radius-input);
+    padding: 9px 13px; min-height: 40px; border-radius: var(--radius-input);
     border: 1px solid var(--line); background: #fff; cursor: pointer;
   }
   .btn-primary {
     appearance: none; border: 0; cursor: pointer;
-    background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 700;
-    padding: 10px 18px; border-radius: 999px; box-shadow: 0 6px 16px rgba(232,115,12,.3);
+    background: var(--accent-strong); color: #fff; font-size: 12.5px; font-weight: 700;
+    padding: 10px 18px; min-height: 40px; border-radius: 999px; box-shadow: 0 6px 16px rgba(232,115,12,.3);
   }
-  .btn-primary:hover { background: #d1660a; }
+  .btn-primary:hover { background: #7f3e00; }
   .fps-num { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .integ-note {
     background: var(--accent-soft); border-radius: var(--radius-input);
@@ -301,7 +303,7 @@
      kartu judul di atas dan toolbar di bawah */
   @media (max-height: 620px) and (min-width: 761px) {
     .rail { gap: 4px; padding: 6px; }
-    .rail button { width: 38px; height: 38px; }
+    .rail button { width: 40px; height: 40px; }
     .rail button svg { width: 18px; height: 18px; }
     .hud-title { top: 12px; left: 12px; padding: 9px 14px 9px 9px; }
     .hud-icon { width: 36px; height: 36px; border-radius: 12px; font-size: 18px; }
@@ -320,7 +322,7 @@
     .hud-status { top: 74px; right: 12px; left: 12px; justify-content: center; font-size: 11.5px; padding: 7px 12px; }
     .toolbar { bottom: calc(86px + env(safe-area-inset-bottom)); left: 10px; right: 10px; transform: none; max-width: none; }
     .toolbar.pop { animation-name: pop-in; }
-    .toolbar button { padding: 8px 13px; font-size: 12.5px; }
+    .toolbar button { padding: 8px 13px; min-height: 40px; font-size: 12.5px; }
     .mobile-nav {
       position: fixed; left: 10px; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 26;
       display: flex; gap: 2px; padding: 6px;
@@ -331,16 +333,16 @@
       appearance: none; border: 0; cursor: pointer; flex: 1; position: relative;
       background: transparent; color: var(--dim); border-radius: 20px;
       display: flex; flex-direction: column; align-items: center; gap: 2px;
-      padding: 7px 2px 6px; font-size: 10px; font-weight: 700;
+      padding: 7px 2px 6px; min-height: 40px; font-size: 10px; font-weight: 700;
     }
     .mobile-nav button svg { width: 20px; height: 20px; }
-    .mobile-nav button.active { background: var(--accent); color: #fff; }
+    .mobile-nav button.active { background: var(--accent-strong); color: #fff; }
     .mobile-nav .rail-badge {
       position: absolute; top: 2px; right: calc(50% - 20px); min-width: 16px; height: 16px;
-      padding: 0 4px; border-radius: 999px; background: var(--accent); color: #fff;
+      padding: 0 4px; border-radius: 999px; background: var(--accent-strong); color: #fff;
       font-size: 9.5px; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--solid);
     }
-    .mobile-nav button.active .rail-badge { background: #fff; color: var(--accent); }
+    .mobile-nav button.active .rail-badge { background: #fff; color: var(--accent-strong); }
     .agent-panel {
       top: auto; right: 10px; left: 10px; bottom: 150px; width: auto;
       max-height: 54vh; border-radius: var(--radius-card);

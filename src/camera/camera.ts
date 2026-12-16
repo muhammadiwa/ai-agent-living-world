@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 3238-3552), perilaku dipertahankan. */
 export function initCamera(ctx: WorldContext) {
-  const { camera, controls, office, FH, BH, frontGroups, animatedDoors, plaza, cafe, futsal, interior, LIFT } = ctx;
+  const { camera, controls, FH, BH, frontGroups, animatedDoors, LIFT } = ctx;
 // ---------- preset kamera + POV jalan antar-lantai ----------
 // koordinat dunia gedung: x -32..16 (ruangan) + shaft lift x 16..23,
 // z -34 (dinding belakang) .. -6 (fasad/pintu utama), tiap lantai tinggi 7
@@ -151,7 +151,6 @@ function buildPovAnim(keys, fov, onDone) {
   }
   const destTgt = keys[keys.length - 1].t.clone();
   const fromTgt = controls.target.clone();
-  const lookDir = destTgt.clone().sub(camera.position).normalize();
   const curDir = fromTgt.clone().sub(camera.position).normalize();
   function sample(time, outPos, outTgt) {
     const tt = Math.min(time, dur);
@@ -221,10 +220,21 @@ function flyKeys(keys, fov = 46, instant = false, dur = 1.7, onDone = null) {
     ctx.camAnim = null;
     const last = keys[keys.length - 1];
     camera.position.copy(last.p); controls.target.copy(last.t);
-    camera.fov = fov; camera.updateProjectionMatrix(); controls.update();
+    camera.fov = fov; camera.updateProjectionMatrix();
+    // teleport audit: orbit langsung aktif lagi (kecuali journey berjalan)
+    controls.enabled = !ctx.journey;
+    controls.update();
     if (onDone) onDone();
     return;
   }
+  // Selama POV berjalan OrbitControls MATI: drag/scroll/pinch tidak boleh
+  // melawan animasi kamera (jitter). Sisa damping/pan/zoom dari drag
+  // sebelum POV dibuang agar tidak menyentak saat orbit aktif lagi.
+  controls.enabled = false;
+  const c = controls as any;
+  c._sphericalDelta?.set(0, 0, 0);
+  c._panOffset?.set(0, 0, 0);
+  if (typeof c._scale === 'number') c._scale = 1;
   ctx.camAnim = buildPovAnim(keys, fov, onDone);
   (window as any).__routeLog = [];
 }

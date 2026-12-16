@@ -15,6 +15,8 @@ export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const apiRef = useRef<EngineApi | null>(null);
   const hud = useHud();
+  // hook audit: hitung render App/HUD (bukti update FPS tidak me-render HUD)
+  (window as any).__hudRenderCount = ((window as any).__hudRenderCount ?? 0) + 1;
 
   useEffect(() => {
     if (!canvasRef.current || apiRef.current) return;
@@ -32,6 +34,44 @@ export function App() {
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, []);
+
+  // Focus-trap sheet dialog (aria-modal): fokus masuk ke sheet saat dibuka,
+  // Tab/Shift+Tab berputar di dalam sheet saja, dan fokus kembali ke tombol
+  // pembuka saat sheet ditutup (Escape, tombol X, klik backdrop, rail).
+  useEffect(() => {
+    if (!hud.sheet) return;
+    const opener = document.activeElement instanceof HTMLElement
+      ? document.activeElement : null;
+    const sheetEl = document.querySelector<HTMLElement>('.sheet.open');
+    if (!sheetEl) return;
+    const focusables = () => [...sheetEl.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), select:not([disabled]), input:not([disabled]), '
+      + 'textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    )].filter((el) => el.getClientRects().length > 0);
+    // fokus awal ke elemen pertama (tombol tutup) agar Tab berikutnya logis
+    focusables()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const items = focusables();
+      if (!items.length) { e.preventDefault(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !sheetEl.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !sheetEl.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    addEventListener('keydown', onKey, true);
+    return () => {
+      removeEventListener('keydown', onKey, true);
+      // kembalikan fokus ke pembuka (bila masih ada di dokumen)
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [hud.sheet]);
 
   const onRail = (key: RailKey) => {
     const s = getHud();

@@ -194,6 +194,8 @@ placeTraffic(0);
   placeTraffic(0);
   return (window as any).__trafficAudit();
 };
+// hook audit: referensi traffic untuk skenario paksa (mis. yield merge)
+(window as any).__trafficRef = traffic;
 (window as any).__trafficAudit = () => ({
   simTime: Math.round(ctx.simTime * 100) / 100,
   vehicles: traffic.map(v => ({

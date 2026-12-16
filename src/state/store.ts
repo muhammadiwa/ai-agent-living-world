@@ -20,7 +20,6 @@ export interface HudState {
   panelCollapsed: boolean;
   quality: string;
   timeMode: string;
-  fps: number | null;
 }
 
 let state: HudState = {
@@ -34,7 +33,6 @@ let state: HudState = {
   panelCollapsed: false,
   quality: 'auto',
   timeMode: 'auto',
-  fps: null,
 };
 
 const listeners = new Set<() => void>();
@@ -56,6 +54,32 @@ export function useHud(): HudState {
     },
     () => state,
   );
+}
+
+/**
+ * FPS di store TERPISAH: update 2x/detik hanya me-render komponen yang
+ * berlangganan FPS (angka di Pengaturan), bukan seluruh HUD. Bridge juga
+ * hanya meneruskan nilai saat sheet Pengaturan terbuka — di luar itu tidak
+ * ada yang menampilkan FPS, jadi tidak ada render sama sekali.
+ */
+let fpsValue: number | null = null;
+const fpsListeners = new Set<() => void>();
+
+export function useFps(): number | null {
+  return useSyncExternalStore(
+    (fn) => {
+      fpsListeners.add(fn);
+      return () => fpsListeners.delete(fn);
+    },
+    () => fpsValue,
+  );
+}
+
+function setFpsValue(fps: number) {
+  if (state.sheet !== 'pengaturan') return;
+  if (fpsValue === fps) return;
+  fpsValue = fps;
+  fpsListeners.forEach((fn) => fn());
 }
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -84,13 +108,14 @@ export function createUiBridge(getCtx: () => WorldContext | null): UiBridge {
 
   return {
     setActiveView: (view) => setHud({ view }),
-    setInteriorMode: (on) => setHud({ interiorMode: on }),
+    // masuk L1: panel agent tampil otomatis lagi walau sebelumnya disembunyikan
+    setInteriorMode: (on) => setHud(on
+      ? { interiorMode: true, agentHidden: false }
+      : { interiorMode: false }),
     setTimeModeValue: (mode) => {
       if (state.timeMode !== mode) setHud({ timeMode: mode });
     },
-    setFps: (fps) => {
-      if (state.fps !== fps) setHud({ fps });
-    },
+    setFps: setFpsValue,
     refreshAgents,
     onAgentStatus: (agent, from, to, task) => {
       refreshAgents();

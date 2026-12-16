@@ -1,4 +1,4 @@
-import { setHud, useHud } from '../../state/store';
+import { setHud, useFps, useHud } from '../../state/store';
 
 export function SettingsPanel({ open, onClose, onQuality, onTimeMode, onReset }: {
   open: boolean;
@@ -7,7 +7,8 @@ export function SettingsPanel({ open, onClose, onQuality, onTimeMode, onReset }:
   onTimeMode: (mode: string) => void;
   onReset: () => void;
 }) {
-  const { quality, timeMode, fps } = useHud();
+  const { quality, timeMode } = useHud();
+  const fps = useFps();   // store terpisah: update FPS tidak me-render HUD lain
   return (
     <section className={`sheet${open ? ' open' : ''}`} id="sheet-pengaturan"
       role="dialog" aria-modal="true" aria-label="Pengaturan">

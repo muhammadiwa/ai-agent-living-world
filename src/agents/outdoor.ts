@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 2263-2800), perilaku dipertahankan. */
 export function initOutdoor(ctx: WorldContext) {
-  const { canvas, scene, camera, M, box, cyl, mullMat, plaza, cafe, futsal, AGENTS, STATUS_COLORS, STATUS_LABEL, blob, capsule, nameSprite, agentState } = ctx;
+  const { scene, camera, M, box, cyl, mullMat, AGENTS, STATUS_COLORS, STATUS_LABEL, blob, capsule, nameSprite, agentState } = ctx;
 // ---------- slice 7: agent idle beraktivitas di luar (rotasi, maks 4) ----------
 // HANYA agent berstatus idle yang boleh keluar; background life ini tidak
 // mengubah status nyata (tetap Idle di panel/pipeline/HUD, label lokasi di
@@ -38,7 +38,7 @@ function buildOutdoorAvatar(agent) {
   for (const sx of [-1, 1]) {
     const side = sx < 0 ? 'L' : 'R';
     const leg = new THREE.Group(); leg.position.set(sx * 0.34, 1.8, 0); body.add(leg);
-    const thigh = capsule(0.26, 0.5, pants, 0, -0.42, 0, leg);
+    capsule(0.26, 0.5, pants, 0, -0.42, 0, leg);
     const knee = new THREE.Group(); knee.position.y = -0.84; leg.add(knee);
     capsule(0.19, 0.46, pants, 0, -0.38, 0, knee);
     const shoe = capsule(0.16, 0.4, M(0xf0ece2, { roughness: 0.8 }), 0, -0.8, 0.13, knee);

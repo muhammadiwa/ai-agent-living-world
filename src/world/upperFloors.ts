@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 2801-2953), perilaku dipertahankan. */
 export function buildUpperFloors(ctx: WorldContext) {
-  const { M, box, cyl, signTexture, rnd, office, BW, BD, FH, STAIR_DOOR_Z, mullMat, glassL1Mat, flowerCols, interior, woodTexture, acousticMats, stripLightMat, pendantShade, plantIn, limb, blob, deskTopMat, deskSideMat, glassWall, sofaUnit, simpleChair, analyticsScreen, signBoard, bookShelf, counterUnit, coffeeTable } = ctx;
+  const { M, box, cyl, office, BW, BD, FH, STAIR_DOOR_Z, mullMat, woodTexture, acousticMats, stripLightMat, pendantShade, plantIn, limb, blob, deskTopMat, deskSideMat, glassWall, sofaUnit, simpleChair, analyticsScreen, signBoard, bookShelf, counterUnit, coffeeTable } = ctx;
 // ---------- interior lantai 2-4 (sederhana, rapi, pintu lift bebas) ----------
 const UPPER_FLOORS = [
   { f: 1, title: 'LANTAI 2', sub: 'Meeting & Workspace', carpet: 0xd9f0dc, cw: 31, cd: 13.5, cz: -1 },
@@ -112,7 +112,7 @@ function meetingRoom(room, cx, cz) {
   sprout.position.set(0, 2.42, 0); sprout.castShadow = true; g.add(sprout);
   return g;
 }
-for (const { f, title, sub, carpet, cw, cd, cz } of UPPER_FLOORS) {
+for (const { f, carpet, cw, cd, cz } of UPPER_FLOORS) {
   const room = new THREE.Group(); room.position.y = f * FH; office.add(room);
   const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(BW - 1.2, 0.24, BD - 1.2),
     new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.72 }));

@@ -4,7 +4,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 4140-4242), perilaku dipertahankan. */
 export function initMerge(ctx: WorldContext) {
-  const { renderer, scene, camera, sky, FH, FLOORS, frontGroups, animatedDoors, traffic, HALTES, gardenAnim, interior, agentState, futsalBall, cafeMug, interiorZoneMeshes, setInteriorFloor } = ctx;
+  const { renderer, scene, camera, sky, FH, FLOORS, frontGroups, animatedDoors, traffic, HALTES, gardenAnim, agentState, futsalBall, cafeMug, interiorZoneMeshes } = ctx;
 ctx.frozen = false;
 (window as any).__freeze = () => { ctx.frozen = true; };
 // ---------- loop & resize ----------
