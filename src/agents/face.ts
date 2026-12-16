@@ -10,6 +10,9 @@ import * as THREE from 'three';
  * mata/alis, bulu mata, freckles, tahi lalat, lip tint, kumis (Bima).
  */
 export type FaceStatus = 'idle' | 'working' | 'waiting' | 'blocked' | 'review' | 'done' | 'failed';
+/** Ekspresi orang non-agent: penumpang menunggu / pengunjung CAFE santai. */
+export type PeopleMood = 'calm' | 'relaxed';
+type FaceMood = FaceStatus | PeopleMood;
 
 interface FaceTraits {
   iris: string; brow: string; browW: number; eyeW: number; eyeH: number;
@@ -44,7 +47,7 @@ const W = 512, H = 384;
 // posisi fitur di canvas patch (lihat geometri di makeFaceMesh)
 const EYE_Y = 172, EYE_DX = 118, BROW_Y = 108, NOSE_Y = 234, MOUTH_Y = 306;
 
-function drawFace(g: CanvasRenderingContext2D, t: FaceTraits, status: FaceStatus) {
+function drawFace(g: CanvasRenderingContext2D, t: FaceTraits, status: FaceMood) {
   g.clearRect(0, 0, W, H);
   g.lineCap = 'round'; g.lineJoin = 'round';
   const cx = W / 2;
@@ -66,6 +69,8 @@ function drawFace(g: CanvasRenderingContext2D, t: FaceTraits, status: FaceStatus
   if (status === 'review') { ex.browRaiseOne = -16; ex.lid = 0.34; ex.gazeX = -8; ex.gazeY = -6; ex.mouth = 'purse'; }
   if (status === 'done') { ex.happyEyes = true; ex.mouth = 'grin'; ex.blushBoost = 1.7; ex.browLift = -4; }
   if (status === 'idle') { ex.mouth = 'smile'; }
+  if (status === 'calm') { ex.gazeX = 6; ex.lid = 0.14; ex.mouth = 'smile'; }
+  if (status === 'relaxed') { ex.gazeY = 2; ex.lid = 0.24; ex.mouth = 'smile'; ex.blushBoost = 1.25; }
 
   // --- blush pipi halus ---
   for (const sx of [-1, 1]) {
@@ -229,9 +234,31 @@ function drawFace(g: CanvasRenderingContext2D, t: FaceTraits, status: FaceStatus
 }
 
 export interface AgentFace {
-  /** mesh patch wajah menghadap +z; putar Y PI untuk avatar menghadap -z */
-  makeMesh: () => THREE.Mesh;
+  /** mesh patch wajah menghadap +z; putar Y PI untuk avatar menghadap -z.
+   *  scale < 1 untuk kepala lebih kecil (penumpang/pengunjung r=0,35 -> 0,67) */
+  makeMesh: (scale?: number) => THREE.Mesh;
   setExpression: (status: FaceStatus) => void;
+}
+
+const faceGeo = new THREE.SphereGeometry(1, 20, 14, Math.PI / 2 - 0.85, 1.7, 0.92, 1.35);
+const faceMatCache = new WeakMap<THREE.CanvasTexture, THREE.MeshStandardMaterial>();
+function faceMesh(tex: THREE.CanvasTexture, scale = 1): THREE.Mesh {
+  let mat = faceMatCache.get(tex);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      map: tex, transparent: true, roughness: 0.75, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    });
+    faceMatCache.set(tex, mat);
+  }
+  const m = new THREE.Mesh(faceGeo, mat);
+  // sedikit di atas permukaan kepala ellipsoid agent (0.52/0.58/0.54)
+  m.scale.set(0.532 * scale, 0.592 * scale, 0.552 * scale);
+  m.renderOrder = 3;
+  m.castShadow = false; m.receiveShadow = false;
+  m.userData.sharedGeometry = true;   // geometri pool: jangan dispose per orang
+  m.userData.isFace = true;
+  return m;
 }
 
 export function createAgentFace(key: string): AgentFace {
@@ -250,19 +277,37 @@ export function createAgentFace(key: string): AgentFace {
     tex.needsUpdate = true;
   };
   setExpression('idle');
-  // patch bola: phi di sekitar +z (phi tengah PI/2), theta dahi..dagu
-  const geo = new THREE.SphereGeometry(1, 28, 20, Math.PI / 2 - 0.85, 1.7, 0.92, 1.35);
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex, transparent: true, roughness: 0.75, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -2,
-  });
-  const makeMesh = () => {
-    const m = new THREE.Mesh(geo, mat);
-    // sedikit di atas permukaan kepala ellipsoid (0.52/0.58/0.54)
-    m.scale.set(0.532, 0.592, 0.552);
-    m.renderOrder = 3;
-    m.castShadow = false; m.receiveShadow = false;
-    return m;
-  };
-  return { makeMesh, setExpression };
+  return { makeMesh: (scale = 1) => faceMesh(tex, scale), setExpression };
+}
+
+// ---------- wajah orang non-agent (penumpang, pengunjung CAFE, server) ----------
+// Pool terbatas: 8 varian ciri x 2 mood, canvas/material dibuat sekali lalu
+// dipakai bersama semua figur (1 mesh wajah per orang, tanpa tekstur baru
+// per spawn). Varian 3 berkacamata & 5 berkumis diselaraskan dengan
+// aksesoris geometri di passengers.ts/cafe.ts (i % 8).
+const PEOPLE_TRAITS: FaceTraits[] = [
+  { iris: '#4a2f1d', brow: '#2e2620', browW: 15, eyeW: 98,  eyeH: 66, lash: false, lip: '#9c5a4a', blush: 0.10 },
+  { iris: '#5a3420', brow: '#1d1a17', browW: 13, eyeW: 102, eyeH: 64, lash: true,  lip: '#b44a5e', blush: 0.20, freckles: true },
+  { iris: '#3f6b3a', brow: '#5a3a22', browW: 14, eyeW: 100, eyeH: 72, lash: true,  lip: '#c06a52', blush: 0.22 },
+  { iris: '#4a5f74', brow: '#4a4a4a', browW: 13, eyeW: 98,  eyeH: 64, lash: false, lip: '#96604e', blush: 0.10 },
+  { iris: '#7a5a2e', brow: '#241c16', browW: 14, eyeW: 100, eyeH: 68, lash: true,  lip: '#b0624f', blush: 0.24, mole: true },
+  { iris: '#33241a', brow: '#241c16', browW: 17, eyeW: 96,  eyeH: 62, lash: false, lip: '#8f5240', blush: 0.08, mustache: true },
+  { iris: '#b06a1e', brow: '#3a2418', browW: 13, eyeW: 104, eyeH: 76, lash: true,  lip: '#c05a72', blush: 0.26, freckles: true },
+  { iris: '#5a6b35', brow: '#1d1a17', browW: 15, eyeW: 98,  eyeH: 62, lash: false, lip: '#9c5a4a', blush: 0.12, sleepy: true, sharpBrow: true },
+];
+const peopleFaceCache = new Map<string, THREE.CanvasTexture>();
+export function peopleFaceMesh(variant: number, mood: PeopleMood, scale = 0.67): THREE.Mesh {
+  const v = ((variant % PEOPLE_TRAITS.length) + PEOPLE_TRAITS.length) % PEOPLE_TRAITS.length;
+  const key = `${v}-${mood}`;
+  let tex = peopleFaceCache.get(key);
+  if (!tex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    drawFace(canvas.getContext('2d')!, PEOPLE_TRAITS[v], mood);
+    tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    peopleFaceCache.set(key, tex);
+  }
+  return faceMesh(tex, scale);
 }

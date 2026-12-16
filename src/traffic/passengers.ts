@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldContext } from '../types';
+import { peopleFaceMesh } from '../agents/face';
 
 /** Modul hasil migrasi dari main.js (baris 840-1114), perilaku dipertahankan. */
 export function initPassengers(ctx: WorldContext) {
@@ -29,7 +30,7 @@ const haltePoint = (h, u, v) => new THREE.Vector3(h.cx + u, 0, h.cz + v);
 // figur penumpang sederhana tapi rapi: kaki/lengan berayun saat jalan
 const personCols = [0xd96a7b, 0x4a9fd8, 0xe8a13c, 0x3cb8a6, 0x9a7fd4, 0xe87a3c, 0x6ab86a, 0xd8c95a];
 const skinCols = [0xe8b48c, 0xc98a5e, 0xf0c8a0, 0xd9a06b, 0xb87a4e];
-const hairCols = [0x2e2620, 0x1d1a17, 0x5a3a22, 0x4a4a4a];
+const hairCols = [0x2e2620, 0x1d1a17, 0x5a3a22, 0x4a4a4a, 0x7a4a2a, 0x8a8a8a];
 ctx.personSeq = 0;
 function person() {
   const i = ctx.personSeq++;
@@ -54,11 +55,58 @@ function person() {
   }
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 0.62, 6, 14), shirt);
   torso.position.y = 1.86; torso.scale.set(1, 1, 0.78); torso.castShadow = true; g.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 18, 14), skin);
-  head.position.y = 2.66; head.castShadow = true; g.add(head);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.37, 18, 12),
-    M(hairCols[i % hairCols.length], { roughness: 0.95 }));
-  hair.position.set(0, 2.78, -0.07); hair.scale.set(1, 0.78, 1); hair.castShadow = true; g.add(hair);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), skin);
+  head.position.y = 2.82; head.castShadow = true; g.add(head);
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), skin);
+    ear.position.set(sx * 0.35, 2.8, 0); ear.scale.set(0.55, 1, 0.8); g.add(ear);
+  }
+  // wajah dari pool bersama (menghadap +z = arah jalan/antri), ekspresi
+  // tenang menunggu; varian selaras aksesoris di bawah (3 kacamata, 5 kumis)
+  const face = peopleFaceMesh(i % 8, 'calm');
+  face.position.y = 2.82; g.add(face);
+  const hairMat = M(hairCols[i % hairCols.length], { roughness: 0.95 });
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.395, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+  hairCap.position.set(0, 2.88, -0.06); hairCap.rotation.x = -0.38;
+  hairCap.castShadow = true; g.add(hairCap);
+  const style = i % 5;
+  if (style === 1 || style === 4) {          // bob / rambut panjang di belakang
+    const len = style === 4 ? 0.95 : 0.5;
+    const fall = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, len, 4, 10), hairMat);
+    fall.position.set(0, 2.68 - len / 2, -0.28); fall.scale.set(1.15, 1, 0.55);
+    g.add(fall);
+    for (const sx of [-1, 1]) {
+      const side = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, len * 0.7, 4, 8), hairMat);
+      side.position.set(sx * 0.34, 2.72 - len * 0.35, -0.08); side.scale.z = 0.7; g.add(side);
+    }
+  } else if (style === 2) {                  // bun
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 8), hairMat);
+    bun.position.set(0, 3.2, -0.24); g.add(bun);
+  } else if (style === 3) {                  // topi: kubah + lidah ke depan
+    const capMat = M(personCols[(i + 2) % personCols.length], { roughness: 0.8 });
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.4, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), capMat);
+    cap.position.set(0, 2.9, 0); g.add(cap);
+    const brim = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), capMat);
+    brim.scale.set(0.26, 0.035, 0.22); brim.position.set(0, 3.02, 0.4);
+    brim.rotation.x = -0.14; g.add(brim);
+  }
+  if (i % 8 === 3) {                         // kacamata bertangkai ke telinga
+    const frame = M(0x33424f, { roughness: 0.4, metalness: 0.4 });
+    for (const sx of [-1, 1]) {
+      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.02, 8, 20), frame);
+      lens.position.set(sx * 0.135, 2.85, 0.345); g.add(lens);
+      const temple = box(0.03, 0.03, 0.36, frame, sx * 0.27, 2.89, 0.16, g);
+      temple.rotation.y = sx * 0.18; temple.castShadow = false;
+    }
+    box(0.12, 0.03, 0.03, frame, 0, 2.88, 0.35, g).castShadow = false;
+  }
+  if (i % 8 === 5) {                         // jenggot rahang, mulut tetap terlihat
+    const beard = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 10), hairMat);
+    beard.scale.set(0.92, 0.72, 0.62); beard.position.set(0, 2.52, 0.15);
+    g.add(beard);
+  }
   if (i % 3 === 0) box(0.55, 0.72, 0.3, M(personCols[(i + 3) % personCols.length], { roughness: 0.9 }),
     0.62, 1.55, -0.1, g);   // tas selempang sebagian penumpang
   g.userData.limbs = limbs;
@@ -176,7 +224,7 @@ function doRemovePassenger(pax) {
   peopleEvents.push({ type: 'despawn', state: pax.state, halte: pax.halte.name,
     x: Math.round(pax.obj.position.x * 10) / 10, z: Math.round(pax.obj.position.z * 10) / 10 });
   scene.remove(pax.obj);
-  pax.obj.traverse(o => { if (o.isMesh) o.geometry.dispose(); });   // material bersama dari cache, jangan dispose
+  pax.obj.traverse(o => { if (o.isMesh && !o.userData.sharedGeometry) o.geometry.dispose(); });   // material+geometri wajah bersama dari pool, jangan dispose
   const arr = pax.halte.passengers;
   arr.splice(arr.indexOf(pax), 1);
 }
@@ -208,6 +256,7 @@ function removePassenger(pax, holdIfWatched = false) {
   positions: HALTES.flatMap(h => h.passengers.map(p => ({
     id: p.obj.id, halte: h.name, state: p.state,
     visible: p.obj.visible, spawnHold: !!p.spawnHold, despawnHold: !!p.despawnHold,
+    faces: p.obj.children.filter(c => c.userData.isFace).length,
     x: Math.round(p.obj.position.x * 10) / 10,
     z: Math.round(p.obj.position.z * 10) / 10 }))),
 });

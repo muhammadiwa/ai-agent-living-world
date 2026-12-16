@@ -169,6 +169,16 @@ belum masuk subset itu.
   kacamata bertangkai Galih), dan ekspresi mengikuti status nyata
   (working fokus, waiting netral, blocked khawatir, review mikir,
   done senyum). Audit close-up `scripts/audit-face.mjs`.
+- Wajah orang non-agent (2026-12-16): penumpang bus (antri/naik/turun/
+  datang) kini berwajah dari pool bersama 8 varian x 2 mood
+  (`peopleFaceMesh` di `face.ts`, canvas/material/geometri dibagi, 1 mesh
+  per orang) dengan variasi rambut (bob/panjang/bun/topi), kacamata,
+  jenggot, warna kulit/rambut, ekspresi tenang menunggu. Teras CAFE yang
+  sebelumnya kosong kini ada 4 pengunjung duduk berpasangan menghadap meja
+  (meja tengah tetap bebas untuk agent idle) + 1 server berapron memegang
+  nampan dekat pintu, ekspresi santai. Orang di gazebo/taman/futsal/
+  amphitheater/security adalah agent idle yang sudah berwajah; kendaraan
+  tidak punya figur sopir. Audit `scripts/audit-people-face.mjs`.
 - Performa/kode tahap 2 (2026-12-16): avatar meja digabung per material
   di dalam grup avatarnya (278 → 90 mesh, toggle visible saat agent di
   luar tetap jalan), 42 droplet air mancur menjadi 1 InstancedMesh,
