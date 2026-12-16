@@ -7,7 +7,9 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1100, height: 700, deviceScaleFactor: 1 });
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
+let fail = 0;
 await page.goto('file://' + resolve('dist/index.html'));
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
 await page.evaluate(() => window.__freeze());
@@ -17,7 +19,7 @@ for (const [a, b] of [['semua', 'l1'], ['l1', 'l3'], ['l4', 'semua'], ['l1', 'l4
   const m = await page.evaluate((x, y) => window.__povMetrics(x, y), a, b);
   console.log(`${a}->${b}: dur=${m.dur}s len=${m.len} speed p50=${m.speedP50} p95=${m.speedP95} max=${m.speedMax} ` +
     `jerk p95=${m.jerkP95} max=${m.jerkMax} angVel p95=${m.angP95} max=${m.angMax}deg/s eye=${m.eyeMin}..${m.eyeMax}`);
-  if (m.angMax > 100) console.log('  FAIL angVel snap');
+  if (m.angMax > 100) { console.log('  FAIL angVel snap'); fail++; }
 }
 const plan = await page.evaluate(() => window.__planRoute('l1', 'l3'));
 console.log('plan L1->L3 floorsPassed:', JSON.stringify(plan.floorsPassed));
@@ -52,3 +54,8 @@ await wait(700);
 await page.screenshot({ path: 'docs/screenshots/22-pov-tangga.png' });
 console.log('screenshots 20-22 saved');
 await browser.close();
+if (JSON.stringify(plan.floorsPassed) !== '[1,2,3]') fail++;
+if (intr.flying) fail++;
+if (errors.length) fail++;
+console.log(fail ? 'AUDIT POV FAIL (' + fail + ')' : 'AUDIT POV PASS');
+process.exit(fail ? 1 : 0);

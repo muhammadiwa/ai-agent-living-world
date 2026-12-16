@@ -100,6 +100,100 @@ function doorAmountAt(dwell) {
   if (dwell < 5.7) return 1 - ss((dwell - 5.0) / 0.7);
   return 0;
 }
+// Mobil yang sedang manuver parkir (parkPhase) tetap jadi "leader" selama
+// badannya masih di area jalan timur: posisi proyeksinya ke koordinat
+// perjalanan follower dihitung dari posisi dunia (p-nya basi selama manuver).
+// Lajur luar (dir+1): hanya sampai x>=81,5 (buritan sudah lepas lajur luar).
+// Lajur dalam (dir-1): saat masuk hanya bila sudah committed menyeberang
+// (x<84,2) — sebelum itu mobil parkir yang mengalah (lihat wrapper di bawah),
+// jadi tidak deadlock; saat keluar selalu, karena ia menyeberangi lajur dalam.
+function parkObstacleP(o, forDir) {
+  if (!o.parkPhase) return null;
+  const pos = o.obj.position;
+  if (pos.x < 77.5 || pos.x > 90 || pos.z < 2 || pos.z > 48) return null;
+  if (forDir > 0 && pos.x < 81.5) return null;
+  if (forDir < 0 && o.parkPhase === 'in' && pos.x > 84.2) return null;
+  const s = ctx.PARK_S + (25 - pos.z);       // proyeksi ke segmen timur
+  return forDir > 0 ? s : ROAD_LEN - s;
+}
+const smootherDeriv = u => 30 * u * u * (1 - u) * (1 - u);
+// Kecepatan minimum manuver: profil smootherstep parkir mulai/berakhir di 0,
+// sehingga mobil masuk berhenti di lajur (pengikut menembus) dan mobil keluar
+// melambat ke ~0 sebelum pop ke kecepatan ring. Majukan ps.t ekstra agar
+// kecepatan aktual kurva tidak di bawah minimum di zona kritis.
+function parkMinSpeedBoost(ps, minSpeed, dt, maxBoostRate) {
+  if (!ps.curve || !ps.dur) return 0;
+  const u = Math.min(1, ps.t / ps.dur);
+  const avg = ps.curve.getLength() / ps.dur;         // ~5,6
+  const cur = avg * smootherDeriv(u);
+  if (cur >= minSpeed) return 0;
+  const extraDist = (minSpeed - cur) * dt;
+  const du = extraDist / (ps.curve.getLength() * Math.max(smootherDeriv(u), 0.02));
+  return Math.min(du * ps.dur, maxBoostRate * dt);
+}
+// Wrapper mesin parkir (world/parking.ts): yield masuk berkelanjutan,
+// kecepatan masuk/keluar minimum, dan penyamaan endpoint agar tidak pop.
+// - Masuk: keamanan menyeberangi lajur dalam dicek TERUS selama mobil masih
+//   di lajur luar (x>84,2), bukan hanya saat mulai belok; kendaraan lajur
+//   dalam yang tiba selama manuver ditunggu di lajur luar (pengikut antri
+//   lewat leader-check parkPhase), sesudah committed (x<=84,2) mobil
+//   menyelesaikan penyeberangan dengan kecepatan minimum.
+// - Endpoint masuk: kurva mulai di (86,85,42) padahal titik belok ring di
+//   z=41 — majukan kurva ~1,05 satuan saat transisi agar posisi kontinu.
+// - Endpoint keluar: kurva berakhir di (86,85,8) = titik ring PARK_S+17,
+//   bukan PARK_S+16 (pop 1 satuan), dan kecepatan ring disamakan dengan
+//   kecepatan akhir kurva (minimum 5,2), bukan lompat 0,4 -> 6,5.
+function updateParkingGuarded(dt) {
+  const ps = ctx.parkState;
+  if (!ps) { ctx.updateParking(dt); return; }
+  const prevPhase = ps.phase, prevCar = ps.car;
+  if (ps.phase === 'in' && ps.car && ps.car.obj.position.x > 84.2
+      && !ctx.parkClearToCross()) {
+    ps.yielding = true;
+    ps.yieldTime = (ps.yieldTime || 0) + dt;
+    ps.car.speed = 0;
+    return;                                   // tunggu di lajur luar
+  }
+  let boost = 0;
+  if (ps.phase === 'in' && ps.car && ps.car.obj.position.x > 76)
+    boost = parkMinSpeedBoost(ps, 3.4, dt, 2.2);
+  else if (ps.phase === 'out' && ps.car && ps.car.obj.position.x > 80)
+    boost = parkMinSpeedBoost(ps, 5.2, dt, 9);
+  if (boost > 0) ps.t += boost;
+  ctx.updateParking(dt);
+  if (prevPhase === 'approach' && ps.phase === 'in' && ps.car && ps.curve) {
+    const len = ps.curve.getLength();
+    const eTarget = Math.min(0.2, 1.05 / len);
+    let lo = 0, hi = 1;                       // invers smootherstep (bisection)
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      const e = mid * mid * mid * (mid * (mid * 6 - 15) + 10);
+      if (e < eTarget) lo = mid; else hi = mid;
+    }
+    ps.t = ((lo + hi) / 2) * ps.dur;
+    ps.car.obj.position.copy(ps.curve.getPointAt(eTarget));
+    ps.car.speed = Math.max(3.4, (len / ps.dur) * smootherDeriv(ps.t / ps.dur));
+  }
+  if (prevPhase === 'out' && ps.phase === 'idle' && prevCar) {
+    prevCar.p = ctx.PARK_S + 17;              // = endpoint kurva (86,85,8)
+    prevCar.speed = Math.max(5.2, Math.min(6.5, prevCar.speed));
+  }
+  if ((ps.phase === 'in' || ps.phase === 'out') && ps.car && ps.curve && ps.dur) {
+    // kecepatan aktual kurva untuk leader-check pengikut (bukan rumus sin)
+    const u = Math.min(1, ps.t / ps.dur);
+    const actual = (ps.curve.getLength() / ps.dur) * smootherDeriv(u)
+      * (1 + (dt > 0 ? boost / dt : 0));
+    ps.car.speed = ps.yielding ? Math.min(ps.car.speed, actual) : actual;
+    if (ps.phase === 'in' && ps.car.obj.position.x > 76)
+      ps.car.speed = Math.max(ps.car.speed, 3.4);   // minimum masuk terjaga
+  }
+}
+function arriveBus(v, halte) {
+  v.p = halte.stopP; v.speed = 0; v.state = 'dwell'; v.dwell = 0;
+  v.halte = halte; v.door = 0; v.dwellHold = 0;
+  logEvent('bus-arrive', { bus: v.id, halte: halte.name });
+  if (ctx.onBusArrive) ctx.onBusArrive(v, halte);
+}
 function updateTraffic(dt, place = true) {
   ctx.simTime += dt;
   for (const v of traffic) {
@@ -107,6 +201,19 @@ function updateTraffic(dt, place = true) {
     if (v.state === 'dwell') {
       v.speed = 0;
       v.dwell += dt;
+      // Bus tidak berangkat sebelum pertukaran penumpang tuntas: yang turun
+      // sudah keluar jalan (clear zebra/trotoar) dan yang naik sudah masuk.
+      // Kamera berkemah di pintu bus menahan spawn penumpang turun maks
+      // 1,2 dtk; tanpa penahanan dwell ini bus berangkat menembus zebra
+      // selagi penumpang masih menyeberang di depannya. Pintu ditahan
+      // terbuka (dwell dibekukan di 4,9) maks +8 dtk sebagai failsafe.
+      const ex = v.halte && v.halte.exchange;
+      const exchangeDone = !ex || (ex.alightingClear >= 2
+        && ex.boardingDone >= (ex.boardingTotal ?? 0));
+      if (v.dwell >= 4.9 && !exchangeDone && (v.dwellHold || 0) < 8) {
+        v.dwell = 4.9;
+        v.dwellHold = (v.dwellHold || 0) + dt;
+      }
       v.door = doorAmountAt(v.dwell);
       if (v.dwell >= DWELL) {
         v.state = 'cruise'; v.door = 0;
@@ -116,6 +223,10 @@ function updateTraffic(dt, place = true) {
       continue;
     }
     let desired = v.cruise;
+    // garis berhenti keras (guard overshoot): langkah integrasi tidak boleh
+    // melewati titik ini walau rem tidak cukup — posisi di-clamp tepat di
+    // garis, bukan menembus zebra/titik belok lalu mengitari ring lagi.
+    let stopP = null, stopKind = null;
     // bus melambat halus menuju halte arahnya, berhenti tepat di titik halte
     if (v.isBus) {
       const halte = ctx.HALTES.find(h => h.dir === v.dir);
@@ -123,39 +234,47 @@ function updateTraffic(dt, place = true) {
       if (d < 62) {
         // speed>0.8: bus yang baru berangkat dari halte ini tidak langsung
         // terdeteksi tiba lagi di titik yang sama
-        if (d < 0.35 && v.speed > 0.8) {
-          v.p = halte.stopP; v.speed = 0; v.state = 'dwell'; v.dwell = 0;
-          v.halte = halte; v.door = 0;
-          logEvent('bus-arrive', { bus: v.id, halte: halte.name });
-          if (ctx.onBusArrive) ctx.onBusArrive(v, halte);
-          continue;
-        }
+        if (d < 0.35 && v.speed > 0.8) { arriveBus(v, halte); continue; }
         desired = Math.min(desired, Math.sqrt(2 * 2.3 * d) + 0.25);
+        if (d < 20 && v.speed > 0.8) { stopP = halte.stopP; stopKind = 'halte'; }
       }
     }
-    // mengalah di zebra cross gerbang saat ada penumpang menyeberang
+    // mengalah di zebra cross gerbang saat ada penumpang menyeberang:
+    // mulai mengerem lebih awal (80, profil lebih landai) dan moncong
+    // berhenti sebelum zebra (garis dir+1 s=41,8 / dir-1 s=50,3; zebra
+    // x -10,8..-5,2 = s 43,2..48,8, jadi celah moncong >=1,4 kedua arah)
     if (ctx.zebraYield) {
-      const lineP = v.dir > 0 ? 42.5 : ROAD_LEN - 48.8;
+      const lineP = v.dir > 0 ? 41.8 : ROAD_LEN - 50.3;
       const d = distAhead(v.p + v.len / 2, lineP);
-      if (d < 55) desired = Math.min(desired,
-        d < 0.25 ? 0 : Math.sqrt(2 * 2.6 * d) + 0.2);
+      if (d < 80) {
+        desired = Math.min(desired,
+          d < 0.25 ? 0 : Math.sqrt(2 * 2.0 * d) + 0.15);
+        if (d < 24) { stopP = lineP - v.len / 2; stopKind = 'zebra'; }
+      }
     }
     // mobil tujuan parkir: melambat menuju titik belok, berhenti bila
-    // lajur dalam belum aman diseberangi (kendaraan belakang ikut antri)
+    // lajur dalam belum aman diseberangi (kendaraan belakang ikut antri);
+    // guard overshoot memastikan titik belok tidak kelewat dalam satu langkah
     if (v.parkIntent) {
       const dTurn = distAhead(v.p, ctx.PARK_S - 16);
-      if (dTurn < 75) {
+      if (dTurn < 90) {
         const cap = ctx.parkClearToCross()
-          ? Math.sqrt(2 * 2.2 * Math.max(0, dTurn - 6)) + 3.2
-          : (dTurn < 0.4 ? 0 : Math.sqrt(2 * 2.6 * dTurn) + 0.2);
+          ? Math.sqrt(2 * 2.2 * Math.max(0, dTurn - 6)) + 3.4
+          : (dTurn < 0.4 ? 0 : Math.sqrt(2 * 2.2 * dTurn) + 0.15);
         desired = Math.min(desired, cap);
+        if (dTurn < 24) { stopP = ctx.PARK_S - 16; stopKind = 'park'; }
       }
     }
-    // kendaraan di belakang mengantri: jaga jarak ke kendaraan terdepan searah
+    // kendaraan di belakang mengantri: jaga jarak ke kendaraan terdepan
+    // searah, termasuk mobil parkPhase yang badannya masih di lajur jalan
     let leader = null, leaderGap = Infinity;
     for (const o of traffic) {
-      if (o === v || o.dir !== v.dir || o.parkPhase) continue;
-      const gap = distAhead(v.p, o.p) - (v.len + o.len) / 2;
+      if (o === v) continue;
+      const oP = o.parkPhase
+        ? parkObstacleP(o, v.dir)
+        : (o.dir === v.dir ? o.p : null);
+      if (oP === null) continue;
+      const gap = distAhead(v.p, oP) - (v.len + o.len) / 2;
       if (gap > -1 && gap < leaderGap) { leaderGap = gap; leader = o; }
     }
     if (leader && leaderGap < 32)
@@ -164,11 +283,33 @@ function updateTraffic(dt, place = true) {
     // akselerasi/rem terbatas agar gerak halus
     v.speed += THREE.MathUtils.clamp(desired - v.speed, -4.8 * dt, 2.1 * dt);
     if (v.speed < 0) v.speed = 0;
-    v.p = (v.p + v.speed * dt) % ROAD_LEN;
+    let step = v.speed * dt;
+    // jangan menembus leader walau ia berhenti mendadak (yield parkir):
+    // langkah maks menutup celah sampai sisa 2,2 + gerak leader frame ini
+    if (leader && leaderGap < 32)
+      step = Math.min(step, Math.max(0, leaderGap - 2.2) + leader.speed * dt);
+    if (stopP !== null) {
+      const dStop = distAhead(v.p, stopP);
+      if (dStop < 24 && step >= dStop) {
+        step = dStop;
+        if (stopKind === 'halte') {
+          v.p = stopP;
+          arriveBus(v, ctx.HALTES.find(h => h.dir === v.dir));
+          v.lastGap = leader ? leaderGap : null;
+          continue;
+        }
+        // zebra/parkir: berhenti tepat di garis (kecepatan masuk parkir
+        // dipertahankan 3,4 bila jalur aman agar transisi belok mulus)
+        v.speed = stopKind === 'park' && ctx.parkClearToCross()
+          ? Math.min(v.speed, 3.4) : 0;
+      }
+    }
+    v.p = (v.p + step) % ROAD_LEN;
+    if (dt > 0 && step < v.speed * dt) v.speed = step / dt;
     v.lastGap = leader ? leaderGap : null;
   }
   ctx.updatePassengers(dt);
-  ctx.updateParking(dt);
+  updateParkingGuarded(dt);
   if (place) placeTraffic(dt);
 }
 function placeTraffic(dt = 0) {
@@ -204,7 +345,9 @@ placeTraffic(0);
     door: Math.round(v.door * 100) / 100,
     halte: v.halte ? v.halte.name : null,
     gap: v.lastGap == null ? null : Math.round(v.lastGap * 10) / 10,
+    parkPhase: v.parkPhase || null, parkIntent: !!v.parkIntent,
   })),
+  zebraYield: !!ctx.zebraYield,
   haltes: ctx.HALTES.map(h => ({
     name: h.name, queue: h.queue.length,
     passengers: h.passengers.map(p => p.state),

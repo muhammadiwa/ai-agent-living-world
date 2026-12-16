@@ -1,0 +1,23 @@
+{
+  // Subset modul yang sudah bersih di bawah strict + noImplicitAny.
+  // Modul dunia lain (world/agents/traffic/camera/lift, createWorld)
+  // masih strict:false di tsconfig utama selama pengetikan internal
+  // diperketat bertahap; tambahkan modul ke "files" setelah bersih.
+  // "include": [] wajib agar include tsconfig utama tidak ikut terbawa.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitAny": true
+  },
+  "include": [],
+  "files": [
+    "src/types.ts",
+    "src/components/hud/contrast.ts",
+    "src/components/hud/icons.tsx",
+    "src/agents/pipelineData.ts",
+    "src/three/engine.ts",
+    "src/three/merge.ts",
+    "src/three/loop.ts",
+    "src/three/timeMode.ts"
+  ]
+}

@@ -13,7 +13,10 @@ export function initPassengers(ctx: WorldContext) {
 // Bus 2 arah: arah dir=+1 (lajur luar) berhenti di halte 1, dir=-1 (lajur
 // dalam) berhenti di halte 2; pintu bus selalu di sisi trotoar halte-nya.
 const HALTES: any[] = [
-  { name: 'HALTE GERBANG UTAMA', cx: -16, cz: ROAD_FRONT, dir: 1, stopS: 38 },
+  { name: 'HALTE GERBANG UTAMA', cx: -16, cz: ROAD_FRONT, dir: 1, stopS: 36.5 },
+  // stopS 36,5: pusat bus u=-1,5, moncong u=4,25 (x=-11,75) tidak overlap
+  // zebra (x -10,8..-5,2); pintu depan u=2,7 sejajar slot antrian pertama,
+  // pintu belakang u=-5,7
   // stopS: depan 108 + arc + timur 96 + arc + (54-(-4)) di segmen belakang
   { name: 'HALTE TAMAN BELAKANG', cx: -4, cz: ROAD_BACK, dir: -1, stopS: 356.25 },
 ];
@@ -102,6 +105,11 @@ function buildHalte(h) {
     new THREE.MeshStandardMaterial({
       map: signTexture('BUS', { w: 512, h: 512, font: 190, bg: '#2e8f86', spacing: 6 }), roughness: 0.5 }));
   discFace.position.set(7.6, 5.5, 6.88); discFace.rotation.y = Math.PI; g.add(discFace);
+  // muka belakang disc (menghadap shelter/gedung) agar terbaca dua sisi
+  const discBack = new THREE.Mesh(new THREE.CircleGeometry(0.88, 28),
+    new THREE.MeshStandardMaterial({
+      map: signTexture('BUS', { w: 512, h: 512, font: 190, bg: '#2e8f86', spacing: 6 }), roughness: 0.5 }));
+  discBack.position.set(7.6, 5.5, 7.12); g.add(discBack);
   // tempat sampah + semak kecil di ujung shelter
   cyl(0.42, 0.36, 1.05, M(0x5a6a72, { roughness: 0.6, metalness: 0.4 }), -7.6, 0.53, 7.4, g);
   return g;
@@ -181,6 +189,14 @@ function removePassenger(pax, holdIfWatched = false) {
       && camera.position.distanceTo(pax.obj.position) < SPAWN_HOLD_RADIUS) {
     pax.despawnHold = true;
     pax.holdT = 0;
+    // Menunggu di lobi tidak boleh menahan pintu utama terbuka: geser ke
+    // titik tunggu timur resepsionis (dunia -3,-14), >8 dari pusat pintu
+    // (-8,-5,5) sehingga sensor pintu di loop melepasnya.
+    if (pax.halte === HALTES[0]) {
+      const off = pax.obj.position.x < -8 ? -0.95 : 0.95;
+      pax.speed = 4.2;
+      startWalk(pax, [[13 + off, -78]], pax.state, null);
+    }
     return;
   }
   doRemovePassenger(pax);
@@ -222,19 +238,22 @@ function spawnArrivals(h) {
   });
 }
 ctx.onBusArrive = (bus, h) => {
-  const exchange = { boardingDone: 0, alightingClear: 0 };
+  const exchange = { boardingDone: 0, alightingClear: 0, boardingTotal: 0 };
   h.exchange = exchange;
-  // 2 turun lewat pintu belakang (u=-4.2)
+  // 2 turun lewat pintu belakang (halte gerbang u=-5,7 karena bus berhenti
+  // lebih awal agar moncong tidak overlap zebra; halte belakang u=-4,2)
+  const rearU = h === HALTES[0] ? -5.7 : -4.2;
+  const frontU = h === HALTES[0] ? 2.7 : 4.2;
   for (let i = 0; i < 2; i++) {
-    const pax = spawnPassenger(h, -4.2, 3.6, 'alighting', 1.2);
+    const pax = spawnPassenger(h, rearU, 3.6, 'alighting', 1.2);
     pax.delay = 0.65 + i * 0.4;
     pax.speed = 6.1;   // turun + menyeberang zebra sebelum bus berangkat
     const toGate = h === HALTES[0];
     const off = i === 0 ? 0.95 : -0.95;
     startWalk(pax, toGate
-      ? [[-4.2, 6.2], [8 + off, 6.6], [8 + off, -8], [8 + off, -39],
+      ? [[rearU, 6.2], [8 + off, 6.6], [8 + off, -8], [8 + off, -39],
          [8 + off, -52], [8 + off, -64], [8 + off, -69.5], [8 + off, -72]]
-      : [[-4.2, 6.2], [7.2, 6.6], [7.2, 12.5], [off, 18]],
+      : [[rearU, 6.2], [7.2, 6.6], [7.2, 12.5], [off, 18]],
     'alighting', () => {
       logEvent('alighting-done', { halte: h.name });
       removePassenger(pax, true);   // ditahan bila kamera di lobi/taman tujuan
@@ -247,11 +266,12 @@ ctx.onBusArrive = (bus, h) => {
         logEvent('alighting-clear-road', { halte: h.name });
     };
   }
-  // 2 antrian naik lewat pintu depan (u=+4.2)
+  // 2 antrian naik lewat pintu depan (u=frontU)
   const boarding = h.queue.splice(0, 2);
+  exchange.boardingTotal = boarding.length;
   boarding.forEach((pax, i) => {
     pax.delay = 0.8 + i * 0.55;
-    startWalk(pax, [[4.2, 6.1], [4.2, 4.5], [4.2, 3.2]], 'boarding', () => {
+    startWalk(pax, [[frontU, 6.1], [frontU, 4.5], [frontU, 3.2]], 'boarding', () => {
       removePassenger(pax);   // masuk bus
       if (++exchange.boardingDone === boarding.length) {
         logEvent('boarding-complete', { halte: h.name, count: boarding.length });
@@ -270,6 +290,10 @@ function updatePassengers(dt) {
       const limbs = pax.obj.userData.limbs;
       if (pax.spawnHold) {
         pax.holdT += dt;
+        // delay tetap berkurang selama ditahan: saat kamera berkemah di
+        // pintu bus dan hold lepas (cap 1,2 dtk), penumpang langsung jalan
+        // tanpa delay tambahan, dan dwell bus ditahan sampai ia clear
+        if (pax.delay > 0) pax.delay -= dt;
         if (camera.position.distanceTo(pax.obj.position) > SPAWN_RELEASE_RADIUS
             || pax.holdT > pax.holdCap) {
           pax.spawnHold = false;
@@ -281,11 +305,14 @@ function updatePassengers(dt) {
         if (camera.position.distanceTo(pax.obj.position) > SPAWN_RELEASE_RADIUS
             || pax.holdT > DESPAWN_HOLD_CAP) {
           doRemovePassenger(pax);
-        } else {
-          // berdiri menunggu di lobi/taman: goyangan halus saja
-          pax.obj.position.y = Math.abs(Math.sin(ctx.simTime * 1.6 + pax.obj.userData.phase)) * 0.03;
+          continue;
         }
-        continue;
+        if (!pax.path || pax.seg >= pax.path.length) {
+          // sudah di titik tunggu (jauh dari pintu): goyangan halus saja
+          pax.obj.position.y = Math.abs(Math.sin(ctx.simTime * 1.6 + pax.obj.userData.phase)) * 0.03;
+          continue;
+        }
+        // masih jalan ke titik tunggu: lanjut ke logika jalan di bawah
       }
       if (pax.delay > 0) { pax.delay -= dt; continue; }
       if (!pax.path || pax.seg >= pax.path.length) {
@@ -325,7 +352,7 @@ function updatePassengers(dt) {
       // kendaraan di kedua lajur mengalah sebelum garis zebra
       if (h === HALTES[0] && (pax.state === 'alighting' || pax.state === 'arriving')) {
         const [u, v] = pax.uv;
-        if (u > 1 && v > -16 && v < 7.6) ctx.zebraYield = true;
+        if (u > 1 && v > -18 && v < 7.6) ctx.zebraYield = true;   // yield lebih awal: sejak gerbang (kendaraan mengerem dari 80)
       }
     }
   }

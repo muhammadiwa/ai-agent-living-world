@@ -8,7 +8,8 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 await page.setViewport({ width: 900, height: 560, deviceScaleFactor: 1 });
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
 await page.goto('file://' + resolve('dist/index.html'));
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -67,4 +68,5 @@ await wait(800);
 await page.screenshot({ path: 'docs/screenshots/35-pov-lobi-lift.png' });
 console.log('screenshots 33-35 saved, fail =', fail);
 await browser.close();
-process.exit(fail ? 1 : 0);
+if (errors.length) console.log('FAIL pageerrors', errors);
+process.exit(fail || errors.length ? 1 : 0);

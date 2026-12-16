@@ -184,10 +184,15 @@ ctx.parkBarrier = undefined; ctx.parkBarrierAmount = 0;
       M(0xffe2a8, { emissive: 0xffc46b, emissiveIntensity: 1.8 }));
     bulb.position.set(75.6, 3.8, 25 + sz * 5.6); scene.add(bulb);
   }
-  // totem sign PARKIR di sudut tenggara mulut, menghadap mobil yang datang
-  // dari selatan (belok kiri masuk); panah menunjuk ke barat
-  const totem = new THREE.Group(); totem.position.set(76.4, 0, 33.6); scene.add(totem);
-  for (const dx of [-1.7, 1.7]) cyl(0.13, 0.15, 3.4, mullMat, dx, 1.7, 0, totem);
+  // totem sign PARKIR di rumput sudut tenggara mulut (di dalam tepi trotoar
+  // x<76,45, bebas aspal/trotoar), menghadap mobil yang datang dari selatan
+  // (belok kiri masuk); panah menunjuk ke barat
+  const totem = new THREE.Group(); totem.position.set(73.4, 0, 34.9); scene.add(totem);
+  for (const dx of [-1.7, 1.7]) {
+    cyl(0.13, 0.15, 3.4, mullMat, dx, 1.7, 0, totem);
+    cyl(0.42, 0.5, 0.28, curbMat, dx, 0.14, 0, totem).castShadow = false;   // pondasi beton
+  }
+  box(4.6, 0.16, 1.1, curbMat, 0, 0.08, 0, totem).castShadow = false;
   const tSign = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.55, 0.3),
     [mullMat, mullMat, mullMat, mullMat,
      new THREE.MeshStandardMaterial({
@@ -195,6 +200,11 @@ ctx.parkBarrier = undefined; ctx.parkBarrierAmount = 0;
        roughness: 0.5 }),
      mullMat]);
   tSign.position.y = 4.15; tSign.castShadow = true; totem.add(tSign);
+  const tBack = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.45),
+    new THREE.MeshStandardMaterial({
+      map: signTexture('PARKIR →', { w: 1400, h: 420, font: 230, bg: '#1d4a44', spacing: 10 }),
+      roughness: 0.5 }));
+  tBack.position.set(0, 4.15, -0.16); tBack.rotation.y = Math.PI; totem.add(tBack);
 }
 // mesin keadaan mobil parkir: ring -> belok masuk -> parkir -> keluar -> ring
 const parkState: any = { nextAt: 30, car: null, phase: 'idle', t: 0, curve: null, dur: 0, dwell: 0, heading: 0, yielding: false, yieldTime: 0, minMergeGap: null };

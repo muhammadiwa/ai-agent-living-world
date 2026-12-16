@@ -30,24 +30,42 @@ const TIME_PALETTES = {
     lit: 1.75, lamp: 2.3, string: 2.5, pool: 1.9, head: 2.4, flood: 1.6,
   },
 };
-const timeState = { mode: 'auto', current: 'senja', blend: null };
-function paletteState(name) {
+type PaletteName = keyof typeof TIME_PALETTES;
+function paletteState(name: PaletteName) {
   const p = TIME_PALETTES[name];
   return {
     skyTop: new THREE.Color(p.skyTop), skyMid: new THREE.Color(p.skyMid),
     skyBot: new THREE.Color(p.skyBot), fog: new THREE.Color(p.fog),
-    sun: new THREE.Color(p.sun), sunI: p.sunI, sunPos: new THREE.Vector3(...p.sunPos),
+    sun: new THREE.Color(p.sun), sunI: p.sunI,
+    sunPos: new THREE.Vector3(p.sunPos[0], p.sunPos[1], p.sunPos[2]),
     hemiSky: new THREE.Color(p.hemiSky), hemiGround: new THREE.Color(p.hemiGround),
     hemiI: p.hemiI, fillI: p.fillI, exposure: p.exposure,
     lit: p.lit, lamp: p.lamp, string: p.string, pool: p.pool, head: p.head, flood: p.flood,
   };
 }
+type PaletteState = ReturnType<typeof paletteState>;
+const COLOR_KEYS = ['skyTop', 'skyMid', 'skyBot', 'fog', 'sun', 'hemiSky', 'hemiGround'] as const;
+const NUM_KEYS = ['sunI', 'hemiI', 'fillI', 'exposure', 'lit', 'lamp', 'string', 'pool', 'head', 'flood'] as const;
+const timeState: {
+  mode: string;
+  current: PaletteName;
+  blend: { from: PaletteState; to: PaletteState; t: number } | null;
+} = { mode: 'auto', current: 'senja', blend: null };
+// Scratch dipakai ulang selama blend: dulu paletteState() mengalokasi
+// 8 Color + 1 Vector3 + array kunci tiap frame selama transisi 2,6 detik.
+const blendScratch = paletteState('senja');
+const blendFrom = paletteState('senja');
+function copyPalette(dst: PaletteState, src: PaletteState) {
+  for (const key of COLOR_KEYS) dst[key].copy(src[key]);
+  dst.sunPos.copy(src.sunPos);
+  for (const key of NUM_KEYS) dst[key] = src[key];
+}
 ctx.timeCur = paletteState('senja');
-function applyTimePalette(s) {
+function applyTimePalette(s: PaletteState) {
   sky.material.uniforms.top.value.copy(s.skyTop);
   sky.material.uniforms.mid.value.copy(s.skyMid);
   sky.material.uniforms.bot.value.copy(s.skyBot);
-  scene.fog.color.copy(s.fog);
+  if (scene.fog) scene.fog.color.copy(s.fog);
   sun.color.copy(s.sun); sun.intensity = s.sunI; sun.position.copy(s.sunPos);
   hemi.color.copy(s.hemiSky); hemi.groundColor.copy(s.hemiGround); hemi.intensity = s.hemiI;
   fill.intensity = s.fillI;
@@ -59,16 +77,16 @@ function applyTimePalette(s) {
   headlampMat.emissiveIntensity = s.head;    // lampu kendaraan
   floodMat.emissiveIntensity = s.flood;
 }
-function autoTimeName(date = new Date()) {
+function autoTimeName(date = new Date()): PaletteName {
   const h = date.getHours() + date.getMinutes() / 60;
   if (h >= 6 && h < 16.5) return 'siang';
   if (h >= 16.5 && h < 19) return 'senja';
   return 'malam';
 }
-function setTimeMode(mode, instant = false) {
+function setTimeMode(mode: string, instant = false) {
   if (!['auto', 'siang', 'senja', 'malam'].includes(mode)) return timeState.current;
   timeState.mode = mode;
-  const target = mode === 'auto' ? autoTimeName() : mode;
+  const target: PaletteName = mode === 'auto' ? autoTimeName() : mode as PaletteName;
   timeState.current = target;
   ctx.ui.setTimeModeValue(mode);
   if (instant) {
@@ -76,11 +94,14 @@ function setTimeMode(mode, instant = false) {
     timeState.blend = null;
     applyTimePalette(ctx.timeCur);
   } else {
-    timeState.blend = { from: ctx.timeCur, to: paletteState(target), t: 0 };
+    // snapshot nilai saat ini ke blendFrom (bukan alias ctx.timeCur yang
+    // selama blend menunjuk blendScratch dan terus berubah)
+    copyPalette(blendFrom, ctx.timeCur);
+    timeState.blend = { from: blendFrom, to: paletteState(target), t: 0 };
   }
   return target;
 }
-function updateTimeMode(dt) {
+function updateTimeMode(dt: number) {
   if (timeState.mode === 'auto') {
     const name = autoTimeName();
     if (name !== timeState.current) setTimeMode('auto');
@@ -89,11 +110,11 @@ function updateTimeMode(dt) {
   if (!b) return;
   b.t = Math.min(1, b.t + dt / 2.6);                    // transisi halus ±2,6 detik
   const k = b.t * b.t * (3 - 2 * b.t);
-  const s = paletteState(timeState.current);
-  for (const key of ['skyTop', 'skyMid', 'skyBot', 'fog', 'sun', 'hemiSky', 'hemiGround'])
+  const s = blendScratch;
+  for (const key of COLOR_KEYS)
     s[key].copy(b.from[key]).lerp(b.to[key], k);
   s.sunPos.copy(b.from.sunPos).lerp(b.to.sunPos, k);
-  for (const key of ['sunI', 'hemiI', 'fillI', 'exposure', 'lit', 'lamp', 'string', 'pool', 'head', 'flood'])
+  for (const key of NUM_KEYS)
     s[key] = b.from[key] + (b.to[key] - b.from[key]) * k;
   ctx.timeCur = s;
   applyTimePalette(s);

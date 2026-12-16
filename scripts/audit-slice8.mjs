@@ -8,7 +8,9 @@ const browser = await puppeteer.launch({ headless: true,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1600, height: 1000 });
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
+const plans = {};
 await page.goto('file://' + resolve('dist/index.html'));
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
 await page.evaluate(() => { window.__freeze(); window.__setTimeMode('siang', true); });
@@ -18,6 +20,7 @@ async function shot(file) { await wait(900); await page.screenshot({ path: 'docs
 // rencana rute lift melewati lantai antara
 for (const [a, b] of [['l1', 'l3'], ['l4', 'l1'], ['semua', 'l4']]) {
   const plan = await page.evaluate(([x, y]) => window.__planRoute(x, y), [a, b]);
+  plans[a + '->' + b] = plan;
   console.log(`plan ${a}->${b} floorsPassed:`, JSON.stringify(plan.floorsPassed));
 }
 // traffic + parkir 320 detik simulasi
@@ -87,3 +90,17 @@ const pov = await page.evaluate(() => ({
   l1l3: window.__povMetrics('l1', 'l3'), semuaL1: window.__povMetrics('semua', 'l1') }));
 console.log('pov metrics:', JSON.stringify(pov));
 await browser.close();
+const fail = [];
+if (JSON.stringify(plans['l1->l3'].floorsPassed) !== '[1,2,3]') fail.push('plan l1->l3');
+if (JSON.stringify(plans['l4->l1'].floorsPassed) !== '[1,2,3,4]') fail.push('plan l4->l1');
+if (!(m.minGap > 0)) fail.push('minGap ' + m.minGap);
+if (m.stoppedOutside !== 0) fail.push('bus berhenti di luar halte ' + m.stoppedOutside);
+if (!(m.barrierMax > 0.9)) fail.push('palang tidak membuka penuh ' + m.barrierMax);
+if (!(m.busArrivals > 0)) fail.push('tidak ada bus tiba');
+if (!(m.boarding > 0)) fail.push('tidak ada boarding selesai');
+if (!inCabin.length) fail.push('kamera tidak pernah di kabin');
+if (!atL2.length) fail.push('kabin tidak melewati ketinggian L2');
+if (pov.l1l3.angMax > 100 || pov.semuaL1.angMax > 100) fail.push('pov angMax');
+if (errors.length) fail.push('pageerrors');
+console.log(fail.length ? 'FAIL ' + fail.join(', ') : 'AUDIT SLICE8 PASS');
+process.exit(fail.length ? 1 : 0);

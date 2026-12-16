@@ -9,7 +9,8 @@ const browser = await puppeteer.launch({ headless: true,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1600, height: 1000 });
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
 await page.goto('file://' + resolve('dist/index.html'),
   { waitUntil: 'domcontentloaded', timeout: 120000 });
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
@@ -90,3 +91,15 @@ const geo = await page.evaluate(() => {
 });
 console.log('lift-door geometry:', JSON.stringify(geo, null, 1));
 await browser.close();
+const fail = [];
+if (!geo.inPlane) fail.push('tidak ada sampel di bidang pintu');
+if (geo.maxDzInPlane == null || geo.maxDzInPlane > 1.3) fail.push('maxDzInPlane ' + geo.maxDzInPlane);
+if (geo.minDoorInPlane == null || geo.minDoorInPlane <= 0.95) fail.push('minDoorInPlane ' + geo.minDoorInPlane);
+if (!geo.crossings.length) fail.push('tidak ada crossing bidang pintu');
+for (const c of geo.crossings) {
+  if (Math.abs(c.z + 13.1) > 1.3) fail.push('crossing z ' + c.z);
+  if (c.door <= 0.95) fail.push('crossing door ' + c.door);
+}
+if (errors.length) fail.push('pageerrors');
+console.log(fail.length ? 'FAIL ' + fail.join(', ') : 'AUDIT LIFT-DOOR PASS');
+process.exit(fail.length ? 1 : 0);

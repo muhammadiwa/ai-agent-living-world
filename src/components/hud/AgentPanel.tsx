@@ -1,4 +1,4 @@
-import { setHud, useHud } from '../../state/store';
+import { persistPanelCollapsed, setHud, useHud } from '../../state/store';
 import { readablePair } from './contrast';
 
 export function AgentPanel({ onFocus, onDemo, onReset }: {
@@ -14,8 +14,13 @@ export function AgentPanel({ onFocus, onDemo, onReset }: {
         <h2>10 Agent Clone · L1</h2>
         <button id="panel-toggle" type="button"
           aria-label={panelCollapsed ? 'Buka panel agent' : 'Lipat panel agent'}
+          aria-expanded={!panelCollapsed}
+          aria-controls="agent-list"
           title="Lipat / buka panel"
-          onClick={() => setHud({ panelCollapsed: !panelCollapsed })}>
+          onClick={() => {
+            persistPanelCollapsed(!panelCollapsed);
+            setHud({ panelCollapsed: !panelCollapsed });
+          }}>
           {panelCollapsed ? '+' : '–'}
         </button>
       </div>

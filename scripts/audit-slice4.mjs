@@ -12,7 +12,8 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 await page.setViewport({ width: 1600, height: 1000, deviceScaleFactor: 1 });
 page.on('console', m => console.log('[console]', m.type(), m.text()));
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
 await page.goto('file://' + resolve('dist/index.html'));
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
 await page.evaluate(() => window.__freeze());
@@ -97,4 +98,5 @@ let ok = true;
 for (const [name, pass] of checks) { console.log(pass ? 'PASS' : 'FAIL', name); ok = ok && pass; }
 console.log('haltes akhir:', JSON.stringify(m.haltes));
 await browser.close();
+if (errors.length) { console.log('FAIL pageerrors', errors); ok = false; }
 process.exit(ok ? 0 : 1);

@@ -5,12 +5,16 @@ import type { WorldContext } from '../types';
 export function initAgentStatus(ctx: WorldContext) {
   const { camera, controls, AGENTS, STATUS_COLORS, agentState, recallAgent, drawPipeline, setInteriorFloor, flyKeys, insideL1, insideRoom, FH, EYE, liftState, buildRoute, pointsToKeys, routeDuration, startJourney, buildLiftJourney } = ctx;
 // ---------- status nyata agent: panel UI + API console ----------
+// task/note dari API console bisa tipe apa saja: koersi ke String dan
+// potong 280 char agar panel/log tidak rusak oleh objek/angka/teks raksasa.
+const cleanText = (v) => (v == null ? '' : String(v)).slice(0, 280);
 function setAgentStatus(key, status, task = '', note = '', batch = false) {
   if (!Object.prototype.hasOwnProperty.call(agentState, key)) return false;
   if (!Object.prototype.hasOwnProperty.call(STATUS_COLORS, status)) return false;
   const s = agentState[key];
   const prevStatus = s.status;
-  s.status = status; s.task = task || ''; s.note = note || '';
+  const prevTask = s.task, prevNote = s.note;
+  s.status = status; s.task = cleanText(task); s.note = cleanText(note);
   s.updatedAt = new Date().toISOString();
   s.ringMat.color.setHex(STATUS_COLORS[status]);
   s.ringMat.emissive.setHex(STATUS_COLORS[status]);
@@ -22,21 +26,31 @@ function setAgentStatus(key, status, task = '', note = '', batch = false) {
     if (status !== 'idle') recallAgent(key);           // HANYA idle boleh di luar
   }
   if (!batch) drawPipeline();
-  ctx.ui.onAgentStatus(agentState[key].data, prevStatus, status, s.task);
+  // argumen ekstra: tugas/catatan sebelumnya, agar log mencatat perubahan
+  // tugas walau status tidak berubah (lihat state/store.ts; tanda tangan
+  // UiBridge di types.ts belum memuat argumen ekstra ini)
+  (ctx.ui.onAgentStatus as (...args: any[]) => void)(
+    agentState[key].data, prevStatus, status, s.task,
+    prevTask, s.note, prevNote);
   return true;
 }
 function setTeamStatus(reports = []) {
+  if (!Array.isArray(reports)) return 0;
   let ok = 0;
-  for (const r of reports) if (setAgentStatus(r.key, r.status, r.task, r.note, true)) ok++;
+  for (const r of reports) {
+    if (!r || typeof r !== 'object') continue;   // entri sampah dilewati
+    if (setAgentStatus(r.key, r.status, r.task, r.note, true)) ok++;
+  }
   if (ok) drawPipeline();
   return ok;
 }
 function getTeamStatus() {
-  return AGENTS.map(a => {
+  // salinan beku: pemanggil API tidak bisa mengubah state scene lewat hasil
+  return Object.freeze(AGENTS.map(a => {
     const s = agentState[a.key];
-    return { key: a.key, name: a.name, role: a.role, status: s.status,
-             task: s.task, note: s.note, updatedAt: s.updatedAt };
-  });
+    return Object.freeze({ key: a.key, name: a.name, role: a.role,
+      status: s.status, task: s.task, note: s.note, updatedAt: s.updatedAt });
+  }));
 }
 function focusAgent(key) {
   if (!Object.prototype.hasOwnProperty.call(agentState, key)) return false;
@@ -60,9 +74,23 @@ function focusAgent(key) {
     const pos = o.rig.position.clone().add(
       new THREE.Vector3(Math.sin(ang) * 13, 6.5, Math.cos(ang) * 13));
     ctx.ui.setActiveView(null);
-    setInteriorFloor(null); ctx.currentFloor = null;
-    flyKeys([{ p: camera.position.clone(), t: controls.target.clone() },
-             { p: pos, t: target }], 50, false, 1.6);
+    if (inCabin || (ctx.currentFloor !== null && ctx.currentFloor > 0)) {
+      // dari lantai atas/kabin: keluar gedung dulu lewat lift + pintu utama
+      // (journey), bukan terbang menembus slab/dinding ke agent di luar
+      const from = ctx.currentFloor ?? 0; ctx.currentFloor = null;
+      startJourney(buildLiftJourney(from, null, pos, target, 50, inCabin),
+        () => setInteriorFloor(null));
+    } else if (ctx.currentFloor === 0) {
+      // dari L1: jalan keluar lewat pintu utama mengikuti rute eksterior
+      const pts = buildRoute(0, null, camera.position, pos);
+      ctx.currentFloor = null;
+      flyKeys(pointsToKeys(pts, target), 50, false, routeDuration(pts),
+        () => setInteriorFloor(null));
+    } else {
+      setInteriorFloor(null); ctx.currentFloor = null;
+      flyKeys([{ p: camera.position.clone(), t: controls.target.clone() },
+               { p: pos, t: target }], 50, false, 1.6);
+    }
     return true;
   }
   const agentPos = new THREE.Vector3(a.x - 8, 2.6, a.z - 18);      // posisi agent di dunia
@@ -90,7 +118,11 @@ function focusAgent(key) {
   }
   return true;
 }
-(window as any).livingWorld = { setAgentStatus, setTeamStatus, getTeamStatus, focusAgent, agents: AGENTS };
+// agents: salinan beku (key/name/role/color saja) — referensi AGENTS asli
+// memuat posisi/warna scene yang tidak boleh diubah dari console/API luar.
+const publicAgents = Object.freeze(AGENTS.map(a => Object.freeze(
+  { key: a.key, name: a.name, role: a.role, color: a.color })));
+(window as any).livingWorld = { setAgentStatus, setTeamStatus, getTeamStatus, focusAgent, agents: publicAgents };
 (window as any).__focusAgent = focusAgent;
 // contoh status terlabel jelas [DEMO] + reset jujur ke idle (dipanggil React)
 function demoStatus() { setTeamStatus([

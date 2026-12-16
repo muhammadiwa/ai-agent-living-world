@@ -14,7 +14,8 @@ page.on('request', req => {
   if (req.url().startsWith('http')) req.abort().catch(() => {});
   else req.continue().catch(() => {});
 });
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
 await page.goto('file://' + resolve('dist/index.html'), { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', { timeout: 120000 });
 
@@ -157,4 +158,5 @@ for (const c of results) {
 }
 console.log(`slice7 audit: ${results.length - failed}/${results.length} PASS`);
 await browser.close();
-process.exit(failed ? 1 : 0);
+if (errors.length) console.log('FAIL pageerrors', errors);
+process.exit(failed || errors.length ? 1 : 0);

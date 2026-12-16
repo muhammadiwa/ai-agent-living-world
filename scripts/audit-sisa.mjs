@@ -1,5 +1,6 @@
 // Audit sisa temuan 2026-12-16: OrbitControls mati selama POV/journey,
-// focus-trap sheet, kontras badge >=4,5:1, target sentuh >=40px, FPS tidak
+// sheet NON-modal (fokus ke judul, Tab boleh keluar, rail tetap bisa
+// diklik), kontras badge >=4,5:1, target sentuh >=40px, FPS tidak
 // me-render HUD, spawn penumpang ditahan saat kamera di titik spawn, dan
 // yield merge parkir berkelanjutan. Klik/keyboard asli via puppeteer.
 import puppeteer from 'puppeteer';
@@ -59,20 +60,29 @@ check('orbit berfungsi lagi sesudah POV (drag memutar)', orbitMoved,
 await page.evaluate(() => { window.__setAnimSpeed(1); window.__setView('semua', true); });
 await wait(500);
 
-// ---------- 2. Focus trap sheet ----------
+// ---------- 2. Sheet non-modal: fokus judul, tanpa focus-trap ----------
 await page.click('.rail button[data-rail="pipeline"]');
 await wait(500);
 let focusInfo = await page.evaluate(() => ({
-  inside: !!document.querySelector('.sheet.open')?.contains(document.activeElement),
-  label: document.activeElement?.getAttribute('aria-label'),
+  titleId: document.activeElement?.id,
+  modal: document.querySelector('.sheet.open')?.getAttribute('aria-modal'),
 }));
-check('fokus masuk sheet pipeline saat dibuka', focusInfo.inside, JSON.stringify(focusInfo));
-for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
-await page.keyboard.down('Shift'); await page.keyboard.press('Tab'); await page.keyboard.up('Shift');
+check('fokus masuk ke judul sheet pipeline saat dibuka',
+  focusInfo.titleId === 'sheet-pipeline-title', JSON.stringify(focusInfo));
+check('sheet non-modal (aria-modal=false)', focusInfo.modal === 'false', JSON.stringify(focusInfo));
+// Tab dari judul -> tombol tutup -> KELUAR sheet (tidak terperangkap)
+await page.keyboard.press('Tab');
+const tab1 = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+await page.keyboard.press('Tab');
 focusInfo = await page.evaluate(() => ({
   inside: !!document.querySelector('.sheet.open')?.contains(document.activeElement),
+  open: !!document.querySelector('.sheet.open'),
 }));
-check('Tab/Shift+Tab terperangkap di sheet pipeline', focusInfo.inside);
+check('Tab boleh keluar sheet (non-modal, bukan focus-trap)',
+  tab1 === 'Tutup pipeline' && !focusInfo.inside && focusInfo.open,
+  JSON.stringify({ tab1, ...focusInfo }));
+// Escape dari fokus di dalam sheet: tutup + fokus kembali ke rail
+await page.evaluate(() => document.querySelector('.sheet.open .sheet-title')?.focus());
 await page.keyboard.press('Escape');
 await wait(400);
 focusInfo = await page.evaluate(() => ({
@@ -81,22 +91,32 @@ focusInfo = await page.evaluate(() => ({
 }));
 check('Escape menutup + fokus kembali ke rail pipeline', focusInfo.closed && focusInfo.backTo === 'pipeline', JSON.stringify(focusInfo));
 
+// rail tetap bisa diklik saat sheet terbuka: pipeline -> pengaturan langsung
+await page.click('.rail button[data-rail="pipeline"]');
+await wait(500);
 await page.click('.rail button[data-rail="pengaturan"]');
 await wait(500);
-// urutan fokus: tutup -> select kualitas -> select waktu -> reset -> (wrap) tutup
+focusInfo = await page.evaluate(() => ({
+  openId: document.querySelector('.sheet.open')?.id,
+  titleId: document.activeElement?.id,
+}));
+check('klik rail saat sheet terbuka beralih sheet + fokus ke judul baru',
+  focusInfo.openId === 'sheet-pengaturan' && focusInfo.titleId === 'sheet-pengaturan-title',
+  JSON.stringify(focusInfo));
+// urutan Tab pengaturan: judul -> tutup -> kualitas -> waktu -> reset -> keluar
 const seq = [];
-for (let i = 0; i < 4; i++) {
+for (let i = 0; i < 5; i++) {
   seq.push(await page.evaluate(() => document.activeElement?.id
     || document.activeElement?.getAttribute('aria-label')));
   await page.keyboard.press('Tab');
 }
-const wrapped = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
-check('Tab berputar di sheet pengaturan + wrap ke awal',
-  JSON.stringify(seq) === JSON.stringify(['Tutup pengaturan', 'quality-select', 'time-select', 'settings-reset'])
-  && wrapped === 'Tutup pengaturan', JSON.stringify({ seq, wrapped }));
-await page.keyboard.down('Shift'); await page.keyboard.press('Tab'); await page.keyboard.up('Shift');
-const shiftWrap = await page.evaluate(() => document.activeElement?.id);
-check('Shift+Tab dari awal wrap ke elemen terakhir', shiftWrap === 'settings-reset', shiftWrap);
+focusInfo = await page.evaluate(() => ({
+  inside: !!document.querySelector('.sheet.open')?.contains(document.activeElement),
+}));
+check('Tab berurutan di sheet pengaturan lalu keluar (non-modal)',
+  JSON.stringify(seq) === JSON.stringify(['sheet-pengaturan-title', 'Tutup pengaturan',
+    'quality-select', 'time-select', 'settings-reset']) && !focusInfo.inside,
+  JSON.stringify({ seq, ...focusInfo }));
 await page.click('.sheet.open .sheet-close');
 await wait(400);
 focusInfo = await page.evaluate(() => ({

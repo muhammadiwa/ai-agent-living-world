@@ -54,9 +54,14 @@ Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lam
   idle-only + rotasi + regresi: `node scripts/audit-slice7.mjs`.
 
 ## Online
-- GitHub Pages: https://muhammadiwa.github.io/ai-agent-living-world/
-  (`index.html` mandiri di root, deploy from branch master; workflow
-  `.github/workflows/pages.yml` juga disiapkan untuk build otomatis)
+- GitHub Pages BELUM aktif (per 2026-12-16 URL
+  https://muhammadiwa.github.io/ai-agent-living-world/ masih 404).
+  Yang sudah disiapkan: `index.html` mandiri di root + `.nojekyll`
+  (deploy from branch master/root) dan workflow
+  `.github/workflows/pages.yml` untuk build otomatis. Aktivasi butuh
+  langkah manual pemilik repo: Settings → Pages → Deploy from a
+  branch → master / (root). Sampai itu dilakukan, cara melihat hasil
+  adalah build lokal (di bawah) atau file preview yang dibagikan.
 
 ## Menjalankan
 - `npm install`
@@ -66,7 +71,10 @@ Bangun ulang baru di VM, BUKAN copy kode space Muse dan bukan repo Kantor-3D lam
   `index.html` untuk GitHub Pages)
 - `npm start` → build + server lokal di http://localhost:4173
 - `npm run screenshot` → render screenshot audit ke `docs/screenshots/`
-- Audit programatis: `node scripts/audit-*.mjs` (setelah build)
+- `npm run check:strict` → `tsc -p tsconfig.strict.json` (subset modul
+  yang sudah bersih strict, lihat Catatan tipe)
+- Audit programatis: `node scripts/audit-*.mjs` (setelah build); semua
+  audit exit nonzero saat ada cek gagal atau pageerror
 
 ## Struktur (migrasi modular 2026-12-15)
 React hanya HUD/state; simulasi Three.js imperatif di modul TypeScript
@@ -97,8 +105,13 @@ bridge/store (`src/state/store.ts`), tanpa re-render per frame.
 Catatan tipe: batas publik (types/store/komponen/API) terketik penuh;
 modul dunia hasil migrasi dari `main.js` memakai `WorldContext` sebagai
 registry bersama dengan state mutable lewat `ctx.<nama>`, dan
-`strict: false` di tsconfig selama pengetikan internal diperketat
-bertahap per modul.
+`strict: false` di tsconfig utama selama pengetikan internal diperketat
+bertahap per modul. `@types/three` 0.187 terpasang sejajar three 0.187.
+Subset yang sudah bersih `strict` + `noImplicitAny` dicek
+`npm run check:strict` (`tsconfig.strict.json`): types, contrast,
+icons, pipelineData, dan src/three/{engine,merge,loop,timeMode}.
+Modul lain (world/agents/traffic/camera/lift/createWorld, store)
+belum masuk subset itu.
 
 - Slice 8: area belakang diperlebar — sisi belakang jalan lingkar digeser ke
   pinggir pulau (mendekati tepi pasir), taman belakang diperluas (kolam
@@ -130,3 +143,50 @@ bertahap per modul.
   melebar ke ~71,5 saat bergerak (fokus agent tetap sempit), napas +
   jeda mikro di lobi lift, mata ke indikator lalu pintu di kabin.
   Audit: `node scripts/audit-pov-walk.mjs` (setelah build).
+
+## Setelah slice 10 (2026-12-15/16)
+- Performa tahap 1 (2026-12-15): cache material/geometri, gabung
+  geometri statis per material (fasad per lantai terpisah agar bisa
+  disembunyikan), zona interior per lantai, shadow terjadwal tiap
+  2 frame, pixel ratio adaptif. Census view semua turun dari
+  4.373 mesh / 6.749 draw call / 890.558 segitiga / 17 lampu menjadi
+  1.414 mesh / 1.921 call / 560.158 segitiga / 9 lampu.
+- Interior L1–L4 disamakan dengan space Muse (L1 Creative Agency,
+  L2 Meeting & Workspace, L3 Focus & Library, L4 Boardroom & CEO),
+  disesuaikan tinggi lantai 7.0 + skala avatar + celah partisi lobi
+  lift; polish L2/L3 (meja baca komunal L3, konten layar monitor).
+- Audit menu/full + perbaikan: tombol menu yang hilang di panel kecil,
+  orbit mati selama POV/perjalanan lift, focus-trap sheet, kontras
+  badge ≥4,5:1 + target sentuh ≥40px, FPS tidak me-render ulang HUD,
+  spawn/despawn penumpang ditahan saat kamera menatap titiknya, yield
+  berkelanjutan saat mobil parkir bergabung ke ring. Audit sisa 32 cek
+  + menu 43 cek + migrasi PASS (2026-12-16).
+- Performa/kode tahap 2 (2026-12-16): avatar meja digabung per material
+  di dalam grup avatarnya (278 → 90 mesh, toggle visible saat agent di
+  luar tetap jalan), 42 droplet air mancur menjadi 1 InstancedMesh,
+  `matrixAutoUpdate=false` untuk 1.415 node statis, tekstur papan tanda
+  di-memoize + dibatasi lebar 1024 + anisotropy 4, alokasi per frame di
+  loop dikurangi (cooldown kualitas adaptif, cek jam mode waktu 2x/detik,
+  scratch palet blend), fallback `roundRect` browser lama, handler
+  WebGL context lost/restored dengan snapshot kamera di sessionStorage,
+  `@types/three` + subset strict (di atas), dan semua audit script
+  exit nonzero saat gagal. Census view semua (`scripts/audit-perf.mjs`,
+  headless SwiftShader): 1.185 mesh, 753 caster, 1.505 draw call,
+  560.158 segitiga (geometri tidak berubah), 9 lampu.
+
+## Batas yang diketahui
+- GitHub Pages belum aktif (lihat Online); `index.html` di root adalah
+  hasil build yang di-refresh per tahap, bukan sumber.
+- Kelancaran di perangkat pengguna belum terkonfirmasi setelah fix
+  performa; angka census di atas dari headless SwiftShader, bukan FPS
+  perangkat nyata. Langkah berikutnya bila masih tersendat: instancing
+  avatar/pohon lebih jauh.
+- Manuver masuk parkir hanya dicek aman di awal manuver; penumpang bus
+  yang turun masih bisa muncul di pintu bila kamera berkemah di titik
+  itu >1,2 detik; despawn lobi/taman dibatasi maks 20 detik.
+- Ripple air mancur (3 mesh, opacity per ripple) belum di-instance;
+  tekstur papan tanda dibatasi 1024px sehingga teks papan besar sedikit
+  lebih lunak dari dekat.
+- Modul dunia di luar subset strict masih `strict: false` dengan
+  registry `ctx` bertipe longgar; status agent adalah status yang
+  dilaporkan ke API `window.livingWorld`, bukan proses latar sendiri.

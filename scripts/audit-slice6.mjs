@@ -16,7 +16,8 @@ page.on('request', req => {
   else req.continue().catch(() => {});
 });
 page.on('console', m => console.log('[console]', m.type(), m.text()));
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
 page.setDefaultNavigationTimeout(120000);
 await page.goto('file://' + resolve('dist/index.html'), { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', { timeout: 120000 });
@@ -68,3 +69,13 @@ const checks = await page.evaluate(() => {
 });
 console.log('slice6 checks:', JSON.stringify(checks));
 await browser.close();
+const fail = [];
+if (!['siang', 'senja', 'malam'].includes(checks.auto)) fail.push('auto ' + checks.auto);
+if (checks.state.mode !== 'auto') fail.push('mode ' + checks.state.mode);
+if (!checks.toolbarTaman) fail.push('toolbar taman tidak ada');
+if (JSON.stringify(checks.floorsPassed) !== '[1,2,3]') fail.push('floorsPassed');
+if (!(checks.minGap > 0)) fail.push('minGap ' + checks.minGap);
+if (checks.team.length !== 10) fail.push('team ' + checks.team.length);
+if (errors.length) fail.push('pageerrors');
+console.log(fail.length ? 'FAIL ' + fail.join(', ') : 'AUDIT SLICE6 PASS');
+process.exit(fail.length ? 1 : 0);

@@ -139,13 +139,13 @@ const futsalBall = (() => {
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 22, 16),
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }));
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, transparent: true }));
   ball.castShadow = true;
   ball.position.set(50, 0.66, -8); ball.visible = false;
   scene.add(ball);
   return ball;
 })();
-const ballState = { holder: null, target: null, t: 0, dur: 1, wait: 0,
+const ballState = { holder: null, target: null, t: 0, dur: 1, wait: 0, fade: 0,
   from: new THREE.Vector3(), to: new THREE.Vector3() };
 const cafeMug = (() => {
   const mug = new THREE.Group();
@@ -254,7 +254,7 @@ function assignOutdoor(agent, activity, slotIdx = 0, partnerKey = null) {
   refreshOutdoorUi();
   return true;
 }
-function startReturn(agent, speed = 5.2) {
+function startReturn(agent, speed = 5.2, capSec = 0) {
   const o = agentState[agent.key].out;
   if (o.state === 'desk' || o.state === 'returning') return false;
   // pulang menyusuri jalur yang sama terbalik (dari posisi saat ini)
@@ -262,7 +262,16 @@ function startReturn(agent, speed = 5.2) {
     ? o.outbound.slice(0, -1).reverse()
     : o.outbound.slice(0, o.seg + 1).reverse();
   o.path = visited.map(p => P(p.x, p.y, p.z));
-  o.seg = 0; o.state = 'returning'; o.speed = speed; o.pose = 'walk';
+  o.seg = 0; o.state = 'returning'; o.pose = 'walk';
+  // cap durasi recall: agent yang dipanggil kerja tidak boleh 25+ dtk
+  // masih di taman — kecepatan diskalakan dari panjang rute pulang agar
+  // tiba dalam capSec (maks sprint 13,5), bukan kecepatan tetap
+  let routeLen = 0, px = o.rig.position.x, pz = o.rig.position.z;
+  for (const pt of o.path) { routeLen += Math.hypot(pt.x - px, pt.z - pz); px = pt.x; pz = pt.z; }
+  o.returnRouteLen = Math.round(routeLen);
+  o.speed = capSec > 0
+    ? Math.min(13.5, Math.max(speed, routeLen / capSec))
+    : speed;
   refreshOutdoorUi();
   return true;
 }
@@ -432,8 +441,25 @@ function updateFutsalBall(dt) {
     const o = agentState[a.key].out;
     return o.activity === 'futsal' && (o.state === 'leaving' || o.state === 'activity');
   });
-  futsalBall.visible = players.length === 2;
-  if (!futsalBall.visible) { ballState.holder = null; ballState.target = null; return; }
+  if (players.length !== 2) {
+    // pemain dipanggil pulang: bola DITINGGAL di lapangan dan memudar,
+    // bukan hilang seketika (pop) di tengah lapangan
+    ballState.holder = null; ballState.target = null;
+    if (futsalBall.visible) {
+      ballState.fade += dt;
+      futsalBall.position.y += (0.66 - futsalBall.position.y) * Math.min(1, dt * 6);
+      futsalBall.material.opacity = Math.max(0, 1 - ballState.fade / 1.4);
+      if (ballState.fade >= 1.4) {
+        futsalBall.visible = false;
+        futsalBall.material.opacity = 1;
+        ballState.fade = 0;
+      }
+    }
+    return;
+  }
+  futsalBall.visible = true;
+  ballState.fade = 0;
+  futsalBall.material.opacity = 1;
   const active = players.filter(a => agentState[a.key].out.state === 'activity');
   if (active.length < 2) {                             // menunggu kedua pemain tiba
     futsalBall.position.set(50, 0.66, -8);
@@ -485,7 +511,7 @@ function updateFutsalBall(dt) {
     const s = agentState[a.key], o = s.out;
     return {
       key: a.key, name: a.name, status: s.status, state: o.state,
-      activity: o.activity, pose: o.pose,
+      activity: o.activity, pose: o.pose, speed: Math.round(o.speed * 10) / 10, returnRouteLen: o.returnRouteLen || null,
       pos: o.rig.position.toArray().map(n => Math.round(n * 10) / 10),
       seatedVisible: s.avatar.visible, outdoorVisible: o.rig.visible,
     };
@@ -507,7 +533,7 @@ function updateFutsalBall(dt) {
   return {
     t: Math.round(outClock.t * 10) / 10, outside: outCount(),
     agents, violations,
-    ball: { visible: futsalBall.visible, holder: ballState.holder,
+    ball: { visible: futsalBall.visible, opacity: Math.round(futsalBall.material.opacity * 100) / 100, holder: ballState.holder,
       target: ballState.target,
       pos: futsalBall.position.toArray().map(n => Math.round(n * 10) / 10) },
   };
@@ -515,14 +541,23 @@ function updateFutsalBall(dt) {
 function recallAgent(key) {
   const s = agentState[key], o = s.out;
   if (o.state === 'desk') return false;
-  if (o.state === 'returning') { o.speed = Math.max(o.speed, 6.8); return true; }
+  if (o.state === 'returning') {
+    // sudah pulang (rotasi): percepat sisa rute agar tetap dalam cap recall
+    let remain = 0, px = o.rig.position.x, pz = o.rig.position.z;
+    for (let i = o.seg; i < o.path.length; i++) {
+      remain += Math.hypot(o.path[i].x - px, o.path[i].z - pz);
+      px = o.path[i].x; pz = o.path[i].z;
+    }
+    o.speed = Math.min(13.5, Math.max(o.speed, 6.8, remain / 12));
+    return true;
+  }
   const actLabel = OUT_ACT[o.activity].label;
   if (o.activity === 'futsal' && o.partner) {
-    // pasangan futsal ikut pulang: aktivitas berhenti, bola hilang
+    // pasangan futsal ikut pulang: aktivitas berhenti, bola ditinggal memudar
     const partner = AGENTS.find(a => a.key === o.partner);
-    if (partner) startReturn(partner, 5.6);
+    if (partner) startReturn(partner, 5.6, 14);
   }
-  startReturn(s.data, 6.8);                            // jalan pulang cepat tapi wajar
+  startReturn(s.data, 6.8, 12);                        // recall: tiba di meja maks ~12 dtk
   logOutdoor(s.data, `Status ${STATUS_LABEL[s.status]} — dipanggil kembali ke meja dari ${actLabel}`);
   return true;
 }

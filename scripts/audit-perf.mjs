@@ -6,15 +6,28 @@ const browser = await puppeteer.launch({ headless: true,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
 page.setDefaultNavigationTimeout(120000);
 await page.goto('file://' + resolve('dist/index.html'), { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 await page.evaluate(() => window.__setTimeMode('siang', true));
+const stats = {};
 for (const view of ['semua', 'l1', 'l3', 'taman']) {
   await page.evaluate(v => window.__setView(v, true), view);
   await wait(1500);
-  console.log(view, JSON.stringify(await page.evaluate(() => window.__perfStats())));
+  stats[view] = await page.evaluate(() => window.__perfStats());
+  console.log(view, JSON.stringify(stats[view]));
 }
 await browser.close();
+// Batas regresi census 2026-12-16 (setelah merge avatar meja +
+// InstancedMesh droplet): 1.185 mesh, 1.505 call view semua, 560.158 tri.
+const fail = [];
+if (stats.semua.meshes > 1300) fail.push('meshes ' + stats.semua.meshes);
+if (stats.semua.calls > 1700) fail.push('calls ' + stats.semua.calls);
+if (stats.semua.triangles > 650000) fail.push('triangles ' + stats.semua.triangles);
+if (stats.semua.lights > 12) fail.push('lights ' + stats.semua.lights);
+if (errors.length) fail.push('pageerrors');
+console.log(fail.length ? 'FAIL ' + fail.join(', ') : 'AUDIT PERF PASS');
+process.exit(fail.length ? 1 : 0);

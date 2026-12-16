@@ -1,30 +1,47 @@
-import { useEffect, useRef } from 'react';
-import type { EngineApi, SheetName, WorldContext } from './types';
-import { createUiBridge, getHud, setHud, useHud } from './state/store';
+import { useEffect, useRef, useState } from 'react';
+import type { EngineApi, WorldContext } from './types';
+import {
+  createUiBridge, getHud, setHud, useHud, type HudSheetName,
+} from './state/store';
 import { createWorld } from './three/createWorld';
 import { TitleCard } from './components/hud/TitleCard';
 import { ClockPill } from './components/hud/ClockPill';
 import { IconRail, MobileNav, type RailKey } from './components/hud/IconRail';
 import { Toolbar } from './components/hud/Toolbar';
 import { AgentPanel } from './components/hud/AgentPanel';
+import { TasksPanel } from './components/hud/TasksPanel';
 import { PipelinePanel } from './components/hud/PipelinePanel';
 import { ActivityPanel } from './components/hud/ActivityPanel';
 import { SettingsPanel } from './components/hud/SettingsPanel';
+import { ErrorBoundary, HudErrorFallback } from './components/hud/ErrorBoundary';
 
-export function App() {
+function AppInner() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const apiRef = useRef<EngineApi | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
   const hud = useHud();
   // hook audit: hitung render App/HUD (bukti update FPS tidak me-render HUD)
   (window as any).__hudRenderCount = ((window as any).__hudRenderCount ?? 0) + 1;
 
   useEffect(() => {
     if (!canvasRef.current || apiRef.current) return;
+    // preferensi tersimpan dibaca SEBELUM engine dibuat: init engine
+    // melaporkan mode waktu default 'auto' ke store dan akan menimpa nilai
+    // tersimpan sebelum sempat diterapkan.
+    const prefs = getHud();
     let ctx: WorldContext | null = null;
     const ui = createUiBridge(() => ctx);
-    apiRef.current = createWorld(canvasRef.current, ui, (c) => { ctx = c; });
+    try {
+      apiRef.current = createWorld(canvasRef.current, ui, (c) => { ctx = c; });
+    } catch (err) {
+      setBootError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (prefs.quality !== 'auto') apiRef.current.setQuality(prefs.quality);
+    if (prefs.timeMode !== 'auto') apiRef.current.setTimeMode(prefs.timeMode);
     // hook audit lama dipertahankan
-    (window as any).__openSheet = (name: SheetName | null) => setHud({ sheet: name });
+    (window as any).__openSheet = (name: HudSheetName | null) =>
+      setHud({ sheet: name });
   }, []);
 
   useEffect(() => {
@@ -35,41 +52,24 @@ export function App() {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  // Focus-trap sheet dialog (aria-modal): fokus masuk ke sheet saat dibuka,
-  // Tab/Shift+Tab berputar di dalam sheet saja, dan fokus kembali ke tombol
-  // pembuka saat sheet ditutup (Escape, tombol X, klik backdrop, rail).
+  // Sheet NON-modal: rail/nav/toolbar tetap bisa diklik saat sheet terbuka
+  // (tidak ada backdrop, tidak ada focus-trap). Fokus masuk ke judul sheet
+  // saat dibuka; saat ditutup fokus kembali ke tombol rail sheet itu bila
+  // fokus masih di dalam sheet (atau hilang ke body) — bila pengguna sudah
+  // mengklik kontrol lain, fokusnya tidak dicuri.
   useEffect(() => {
     if (!hud.sheet) return;
-    const opener = document.activeElement instanceof HTMLElement
-      ? document.activeElement : null;
+    const sheetKey = hud.sheet;
     const sheetEl = document.querySelector<HTMLElement>('.sheet.open');
-    if (!sheetEl) return;
-    const focusables = () => [...sheetEl.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), select:not([disabled]), input:not([disabled]), '
-      + 'textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-    )].filter((el) => el.getClientRects().length > 0);
-    // fokus awal ke elemen pertama (tombol tutup) agar Tab berikutnya logis
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
-      const items = focusables();
-      if (!items.length) { e.preventDefault(); return; }
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || !sheetEl.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !sheetEl.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    addEventListener('keydown', onKey, true);
+    sheetEl?.querySelector<HTMLElement>('.sheet-title')?.focus();
     return () => {
-      removeEventListener('keydown', onKey, true);
-      // kembalikan fokus ke pembuka (bila masih ada di dokumen)
-      if (opener && document.contains(opener)) opener.focus();
+      const active = document.activeElement;
+      const focusInside = !!sheetEl && !!active && sheetEl.contains(active);
+      if (!focusInside && active && active !== document.body) return;
+      const railBtn = [...document.querySelectorAll<HTMLElement>(
+        `[data-rail="${sheetKey}"]`,
+      )].find((el) => el.getClientRects().length > 0);
+      railBtn?.focus();
     };
   }, [hud.sheet]);
 
@@ -96,6 +96,8 @@ export function App() {
     + (hud.agentOpen ? ' agent-open' : '')
     + (hud.agentHidden ? ' agent-hidden' : '');
 
+  if (bootError) return <HudErrorFallback message={bootError} />;
+
   return (
     <div className={appClass}>
       <canvas id="scene" ref={canvasRef} />
@@ -107,8 +109,12 @@ export function App() {
         onDemo={() => apiRef.current?.demoStatus()}
         onReset={() => apiRef.current?.resetStatus()}
       />
-      <div className={`sheet-backdrop${hud.sheet ? ' open' : ''}`} id="sheet-backdrop"
-        onClick={() => setHud({ sheet: null })} />
+      <TasksPanel open={hud.sheet === 'tugas'}
+        onClose={() => setHud({ sheet: null })}
+        onFocus={(key) => {
+          setHud({ sheet: null });
+          apiRef.current?.focusAgent(key);
+        }} />
       <PipelinePanel open={hud.sheet === 'pipeline'}
         onClose={() => setHud({ sheet: null })} />
       <ActivityPanel open={hud.sheet === 'aktivitas'}
@@ -122,5 +128,13 @@ export function App() {
       <MobileNav active={railActive} onRail={onRail} />
       <div className="hint">Seret untuk memutar · scroll untuk zoom</div>
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <AppInner />
+    </ErrorBoundary>
   );
 }

@@ -10,6 +10,9 @@ export const RailIcons = {
   agent: (
     <svg viewBox="0 0 24 24" {...P}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" /><circle cx="17.5" cy="9" r="2.6" /><path d="M16.5 15.2c2.6.3 4.4 1.9 5 4.3" /></svg>
   ),
+  tugas: (
+    <svg viewBox="0 0 24 24" {...P}><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4.5V3h6v1.5" /><path d="m9 13 2 2 4-4.5" /><path d="M9 18.5h6" /></svg>
+  ),
   pipeline: (
     <svg viewBox="0 0 24 24" {...P}><rect x="3" y="4" width="6" height="6" rx="2" /><rect x="15" y="14" width="6" height="6" rx="2" /><path d="M9 7h6a3 3 0 0 1 3 3v4" /><circle cx="18" cy="7" r="1" fill="currentColor" /></svg>
   ),

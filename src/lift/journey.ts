@@ -3,13 +3,14 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 3553-3844), perilaku dipertahankan. */
 export function initJourney(ctx: WorldContext) {
-  const { camera, controls, FH, LIFT, liftState, applyLift, EYE, W, floorEyeY, VIEWS, setInteriorFloor, V3, REDUCED_MOTION, buildPovAnim, flyKeys, flyTo, insideRoom, enterBuildingPoints, exitBuildingPoints, buildRoute, pointsToKeys, routeDuration } = ctx;
+  const { camera, controls, FH, LIFT, liftState, applyLift, EYE, W, floorEyeY, VIEWS, setInteriorFloor, V3, REDUCED_MOTION, buildPovAnim, flyKeys, flyTo, insideRoom, enterBuildingPoints, exitBuildingPoints, buildRoute, pointsToKeys, routeDuration, frontDetourPoints } = ctx;
 // ---------- ctx.journey lift berfase (pintu, kabin, ride smooth) ----------
 ctx.journey = null;
 const cabinWorld = f => W(LIFT.x, floorEyeY(f), LIFT.z);
 const lobbyWorld = f => W(18.2, floorEyeY(f), LIFT.z);
 const eastView = f => new THREE.Vector3(48, floorEyeY(f) - 0.4, LIFT.z - 20);
 function startJourney(steps, onDone) {
+  ctx.liftIdleT = 0;
   // orbit mati selama seluruh journey lift (termasuk fase tunggu/ride yang
   // tidak memakai camAnim); diaktifkan lagi di advanceJourney saat selesai
   controls.enabled = false;
@@ -67,7 +68,18 @@ function liftRideStep(dt, withCamera) {
   return false;
 }
 function updateJourney(rawDt) {
-  if (!ctx.journey) return;
+  if (!ctx.journey) {
+    // pintu lift auto-close: sesudah journey selesai pintu tidak terbuka
+    // selamanya — jeda 2,2 dtk (penumpang keluar) lalu menutup sendiri,
+    // journey aktif adalah satu-satunya guard (kamera masih di ambang
+    // pintu selama walk keluar); POV lain tidak menahan pintu terbuka
+    const dt = Math.min(rawDt, 0.1) * ctx.animSpeed;
+    if (liftState.door > 0.01) {
+      ctx.liftIdleT = (ctx.liftIdleT || 0) + dt;
+      if (ctx.liftIdleT > 2.2) liftDoorStep(dt, 0);
+    } else if (liftState.door <= 0.01) ctx.liftIdleT = 0;
+    return;
+  }
   const step = ctx.journey.steps[ctx.journey.i];
   if (!step || step.type === 'walk') return;              // walk via ctx.camAnim
   const dt = Math.min(rawDt, 0.1) * ctx.animSpeed;
@@ -163,7 +175,12 @@ function buildLiftJourney(fromFloor, toFloor, destPos, destTgt, fov, inCabin) {
   } else {
     const startFloor = fromFloor === null ? 0 : fromFloor;
     if (fromFloor === null) {
-      steps.push({ type: 'walk', pts: enterBuildingPoints(),
+      // dari taman/belakang gedung: waypoint depan gedung dulu, jangan
+      // memotong gedung menuju pintu utama
+      steps.push({ type: 'walk',
+                   pts: [...frontDetourPoints(camera.position,
+                            new THREE.Vector3(-8, 3.8, 7)),
+                         ...enterBuildingPoints()],
                    tgt: new THREE.Vector3(24, EYE, LIFT.z - 20), fov: 68 });
     } else {
       steps.push({ type: 'walk', pts: [lobbyWorld(fromFloor)],
@@ -174,8 +191,11 @@ function buildLiftJourney(fromFloor, toFloor, destPos, destTgt, fov, inCabin) {
     steps.push({ type: 'ride', floor: targetFloor });
   }
   if (toFloor === null) {
+    const exitPts = exitBuildingPoints();
     steps.push({ type: 'walk',
-      pts: [lobbyWorld(0), ...exitBuildingPoints(), destPos.clone()],
+      pts: [lobbyWorld(0), ...exitPts,
+            ...frontDetourPoints(exitPts[exitPts.length - 1], destPos),
+            destPos.clone()],
       tgt: destTgt, fov });
   } else {
     const exitPts = [lobbyWorld(toFloor)];
@@ -197,7 +217,10 @@ function setView(name, instant = false) {
       : inCabin ? Math.max(0, Math.min(3, Math.round((p.y - EYE) / FH))) : null;
     ctx.camAnim = null; ctx.journey = null; liftState.moving = false;
   }
-  if (instant) { ctx.camAnim = null; ctx.journey = null; }   // teleport audit
+  if (instant) {   // teleport audit: reset moving/dir juga, jangan indikator jalan palsu
+    ctx.camAnim = null; ctx.journey = null;
+    liftState.moving = false; liftState.dir = 0; ctx.liftIdleT = 0;
+  }
   ctx.ui.setActiveView(name);
   const destPos = V3(v.pos), destTgt = V3(v.tgt);
   const toFloor = v.floor !== undefined ? v.floor : null;

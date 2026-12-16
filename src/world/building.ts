@@ -81,6 +81,22 @@ for (const sx of [-1]) for (let f = 0; f < FLOORS; f++) for (let i = 0; i < 4; i
   const w = box(0.3, FH - 2.6, 3.4, rnd() < 0.3 ? litMat : glassMat, sx * (BW / 2 + 0.1), f * FH + FH / 2 + 0.15, -9 + i * 6, office);
   w.castShadow = false;
 }
+// jendela fasad belakang (-z): grid pane + rangka + ambang per lantai,
+// sejajar ritme fasad depan; panel interior menutup sisi dalam
+for (let f = 0; f < FLOORS; f++) {
+  const y = f * FH + FH / 2 + 0.15;
+  for (let i = 0; i < 8; i++) {
+    const x = -19.25 + i * 5.5;
+    const pane = box(3.9, FH - 2.4, 0.3, rnd() < 0.28 ? litMat : glassMat, x, y, -BD / 2 - 0.08, office);
+    pane.castShadow = false;
+    box(4.2, 0.3, 0.42, mullMat, x, y + (FH - 2.4) / 2 + 0.12, -BD / 2 - 0.1, office).castShadow = false;
+    box(4.2, 0.3, 0.5, M(0xbfae8d, { roughness: 0.8 }), x, y - (FH - 2.4) / 2 - 0.14, -BD / 2 - 0.14, office).castShadow = false;
+    box(0.24, FH - 2.4, 0.4, mullMat, x, y, -BD / 2 - 0.1, office).castShadow = false;
+    box(3.9, 0.22, 0.4, mullMat, x, y, -BD / 2 - 0.1, office).castShadow = false;
+    for (const sx of [-1, 1])
+      box(0.26, FH - 2.2, 0.42, mullMat, x + sx * 2.02, y, -BD / 2 - 0.1, office).castShadow = false;
+  }
+}
 // pintu masuk geser otomatis + kanopi (tetap terlihat saat fasad L1 dibuka)
 {
   const leaves = [];

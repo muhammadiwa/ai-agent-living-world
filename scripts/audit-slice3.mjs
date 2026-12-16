@@ -7,13 +7,16 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1600, height: 1000, deviceScaleFactor: 1 });
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
+const plans = {};
 await page.goto('file://' + resolve('dist/index.html'));
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
 await page.evaluate(() => window.__freeze());
 const wait = ms => new Promise(r => setTimeout(r, ms));
 for (const [a, b] of [['l1', 'l3'], ['l4', 'l1'], ['semua', 'l4'], ['l2', 'l4']]) {
   const plan = await page.evaluate((x, y) => window.__planRoute(x, y), a, b);
+  plans[a + '->' + b] = plan;
   console.log(`plan ${a}->${b} floorsPassed:`, JSON.stringify(plan.floorsPassed),
     'waypoints:', plan.waypoints.length);
 }
@@ -52,3 +55,12 @@ await wait(900);
 await page.screenshot({ path: 'docs/screenshots/09-l4-interior.png' });
 console.log('saved 09-l4-interior.png');
 await browser.close();
+const fail = [];
+if (JSON.stringify(plans['l1->l3'].floorsPassed) !== '[1,2,3]') fail.push('plan l1->l3');
+if (JSON.stringify(plans['l4->l1'].floorsPassed) !== '[1,2,3,4]') fail.push('plan l4->l1');
+for (const [k, plan] of Object.entries(plans))
+  if (!plan.waypoints.length) fail.push('waypoints kosong ' + k);
+if (samples.length < 3) fail.push('sampel perjalanan terlalu sedikit');
+if (errors.length) fail.push('pageerrors');
+console.log(fail.length ? 'FAIL ' + fail.join(', ') : 'AUDIT SLICE3 PASS');
+process.exit(fail.length ? 1 : 0);

@@ -188,7 +188,7 @@ function applyLift() {
 }
 (window as any).__liftSet = (floor, door = 0) => {   // posisi kabin untuk audit visual
   liftState.y = floor * FH; liftState.floor = floor; liftState.door = door;
-  liftState.moving = false; applyLift();
+  liftState.moving = false; liftState.dir = 0; ctx.liftIdleT = 0; applyLift();
 };
 (window as any).__liftAudit = () => ({
   floor: liftState.floor, y: Math.round(liftState.y * 10) / 10,

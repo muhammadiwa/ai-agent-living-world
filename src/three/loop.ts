@@ -13,22 +13,33 @@ ctx.fpsFrames = 0; ctx.fpsTime = 0;
 ctx.adaptiveQuality = true;
 ctx.frameEma = 16; ctx.qualityCooldown = 0;
 const PR_STEPS = [1, 1.25, 1.5, 1.75, 2];
-function adaptQuality(rawDt) {
+function adaptQuality(rawDt: number) {
   if (!ctx.adaptiveQuality) return;
   ctx.frameEma = ctx.frameEma * 0.95 + Math.min(rawDt * 1000, 100) * 0.05;
   if (--ctx.qualityCooldown > 0) return;
   const cur = renderer.getPixelRatio();
   const cap = Math.min(devicePixelRatio || 1, 2);
   let next = cur;
-  if (ctx.frameEma > 26) next = [...PR_STEPS].reverse().find(s => s < cur - 0.01) ?? cur;
-  else if (ctx.frameEma < 12.5) next = PR_STEPS.find(s => s > cur + 0.01 && s <= cap) ?? cur;
+  // tanpa alokasi array/closure per cek (dulu [...PR_STEPS].reverse().find)
+  if (ctx.frameEma > 26) {
+    for (let i = PR_STEPS.length - 1; i >= 0; i--)
+      if (PR_STEPS[i] < cur - 0.01) { next = PR_STEPS[i]; break; }
+  } else if (ctx.frameEma < 12.5) {
+    for (let i = 0; i < PR_STEPS.length; i++)
+      if (PR_STEPS[i] > cur + 0.01 && PR_STEPS[i] <= cap) { next = PR_STEPS[i]; break; }
+  }
   if (next !== cur) {
     renderer.setPixelRatio(next);
     resize();
     ctx.qualityCooldown = 180;   // beri waktu stabil sebelum ubah lagi
+  } else {
+    // cooldown juga saat tidak berubah: dulu cooldown mentok <=0 sehingga
+    // cek pixel-ratio + alokasi jalan tiap frame selamanya
+    ctx.qualityCooldown = 30;
   }
 }
 const _tgt = new THREE.Vector3(), _want = new THREE.Vector3(), _wp = new THREE.Vector3();
+let timeModeAcc = 0;   // throttle cek mode waktu otomatis (lihat tick)
 function tick() {
   requestAnimationFrame(tick);
   const rawDt = clock.getDelta();
@@ -37,10 +48,24 @@ function tick() {
   if (ctx.frames % 2 === 0 || timeState.blend) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(rawDt, 0.05);
   if (!ctx.frozen) { updateTraffic(dt); updateGarden(dt); updateOutdoor(dt); }
-  updateTimeMode(Math.min(rawDt, 0.25));
+  // Mode waktu: saat blend berjalan perlu update tiap frame; di luar itu
+  // updateTimeMode hanya mengecek jam nyata (new Date) untuk mode auto,
+  // cukup 2x/detik — dulu alokasi Date tiap frame.
+  if (timeState.blend) {
+    timeModeAcc = 0;
+    updateTimeMode(Math.min(rawDt, 0.25));
+  } else {
+    timeModeAcc += rawDt;
+    if (timeModeAcc >= 0.5) {
+      const acc = timeModeAcc;
+      timeModeAcc = 0;
+      updateTimeMode(Math.min(acc, 0.05));
+    }
+  }
   updateJourney(rawDt);
   if (ctx.camAnim) {
-    ctx.camAnim.t += Math.min(rawDt, 0.1) * ctx.animSpeed;
+    const dtAnim = Math.min(rawDt, 0.1);
+    ctx.camAnim.t += dtAnim * ctx.animSpeed;
     const anim = ctx.camAnim;
     const info = anim.sample(Math.min(anim.t, anim.dur), camera.position, _tgt);
     ctx.camRoll = info.roll || 0;
@@ -49,8 +74,8 @@ function tick() {
     const dist = Math.max(4, want.length());
     want.normalize();
     const ang = anim.dir.angleTo(want);
-    const maxStep = THREE.MathUtils.degToRad(70) * Math.min(rawDt, 0.1) * ctx.animSpeed;
-    const k = 1 - Math.exp(-Math.min(rawDt, 0.1) * ctx.animSpeed * 2.1);
+    const maxStep = THREE.MathUtils.degToRad(70) * dtAnim * ctx.animSpeed;
+    const k = 1 - Math.exp(-dtAnim * ctx.animSpeed * 2.1);
     let step = Math.min(ang * k, maxStep);
     if (ang > 1e-5) anim.dir.lerp(want, Math.min(1, step / ang)).normalize();
     controls.target.copy(camera.position).addScaledVector(anim.dir, dist);
@@ -78,14 +103,26 @@ function tick() {
   // pintu geser otomatis: terbuka saat kamera POV mendekat, menutup setelah lewat
   for (const door of animatedDoors) {
     // pintu utama juga terbuka untuk agent idle yang keluar/masuk gedung
-    const agentNear = AGENTS.some(a => {
-      const o = agentState[a.key].out;
-      return o && o.state !== 'desk' && o.rig.position.distanceTo(door.center) < 8;
-    });
+    // (loop manual: .some() + closure mengalokasi tiap pintu tiap frame)
+    let near = camera.position.distanceTo(door.center) < 14;
+    if (!near) {
+      for (const a of AGENTS) {
+        const o = agentState[a.key].out;
+        if (o && o.state !== 'desk' && o.rig.position.distanceTo(door.center) < 8) {
+          near = true;
+          break;
+        }
+      }
+    }
     // penumpang bus yang jalan masuk/keluar gedung juga membuka pintu utama
-    const paxNear = HALTES[0].passengers.some(p =>
-      !p.spawnHold && p.obj.position.distanceTo(door.center) < 8);
-    const near = camera.position.distanceTo(door.center) < 14 || agentNear || paxNear;
+    if (!near) {
+      for (const p of HALTES[0].passengers) {
+        if (!p.spawnHold && p.obj.position.distanceTo(door.center) < 8) {
+          near = true;
+          break;
+        }
+      }
+    }
     door.amount += ((near ? 1 : 0) - door.amount) * Math.min(1, rawDt * 4.6);
     const k = door.amount * door.amount * (3 - 2 * door.amount);
     for (const leaf of door.leaves)

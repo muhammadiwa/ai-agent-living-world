@@ -74,7 +74,12 @@ function genericDesk(parent, x, z, accentColor, ry = 0) {
   const chairMat = M(accentColor, { roughness: 0.92 });
   blob(0.8, 0.2, 0.76, chairMat, 0, 1.04, 0, chair);
   blob(0.82, 0.62, 0.17, chairMat, 0, 2.05, 0.78, chair).rotation.x = 0.13;
-  blob(0.42, 0.16, 0.14, chairMat, 0, 2.85, 0.9, chair);
+  // headrest ditopang 2 tiang dari sandaran (tidak melayang)
+  for (const dx of [-0.26, 0.26]) {
+    const post = cyl(0.045, 0.045, 0.5, mullMat, dx, 2.72, 0.9, chair);
+    post.rotation.x = 0.13; post.castShadow = false;
+  }
+  blob(0.42, 0.16, 0.14, chairMat, 0, 2.92, 0.93, chair).rotation.x = 0.13;
   cyl(0.1, 0.13, 0.82, mullMat, 0, 0.56, 0, chair);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3;
@@ -112,25 +117,38 @@ function meetingRoom(room, cx, cz) {
   sprout.position.set(0, 2.42, 0); sprout.castShadow = true; g.add(sprout);
   return g;
 }
-for (const { f, carpet, cw, cd, cz } of UPPER_FLOORS) {
+for (const { f, title, sub, carpet, cw, cd, cz } of UPPER_FLOORS) {
   const room = new THREE.Group(); room.position.y = f * FH; office.add(room);
   const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(BW - 1.2, 0.24, BD - 1.2),
     new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.72 }));
   floorMesh.position.y = 0.12; floorMesh.receiveShadow = true; room.add(floorMesh);
-  const rugU = box(cw, 0.07, cd, M(carpet, { roughness: 1 }), 0, 0.27, cz, room);
-  rugU.castShadow = false;
-  // plafon terang + panel akustik + strip lampu + balok (seperti L1)
-  box(BW - 1.2, 0.18, BD - 1.2, new THREE.MeshBasicMaterial({ color: 0xf6ecd8 }), 0, FH - 0.09, 0, room).castShadow = false;
+  // karpet panel segmen 3x2 dengan nat + bingkai tepi
+  for (let ix = 0; ix < 3; ix++) for (let iz = 0; iz < 2; iz++) {
+    const seg = box(cw / 3 - 0.18, 0.07, cd / 2 - 0.18, M(carpet, { roughness: 1 }),
+      -cw / 3 + ix * (cw / 3), 0.27, cz - cd / 4 + iz * (cd / 2), room);
+    seg.castShadow = false;
+  }
+  for (const sz of [-1, 1]) box(cw + 0.1, 0.09, 0.3, M(0xb8a888, { roughness: 1 }), 0, 0.28, cz + sz * (cd / 2 + 0.08), room).castShadow = false;
+  for (const sx of [-1, 1]) box(0.3, 0.09, cd + 0.1, M(0xb8a888, { roughness: 1 }), sx * (cw / 2 + 0.08), 0.28, cz, room).castShadow = false;
+  // plafon terang + panel akustik + strip lampu + balok (seperti L1).
+  // L2-L3: rakitan diturunkan 0,38 di bawah slab lantai di atasnya
+  // (dasar slab FH-0,36) agar plafon/panel tidak tertutup slab.
+  const ceilDy = f < 3 ? -0.38 : 0;
+  box(BW - 1.2, 0.18, BD - 1.2, new THREE.MeshBasicMaterial({ color: 0xf6ecd8 }), 0, FH - 0.09 + ceilDy, 0, room).castShadow = false;
   for (let ix = 0; ix < 8; ix++) for (let iz = 0; iz < 4; iz++) {
     if ((ix + iz + f) % 3 === 2) continue;
-    box(4.7, 0.09, 4.6, acousticMats[(ix + iz + f) % 3], -20.4 + ix * 5.85, FH - 0.23, -9.8 + iz * 6.4, room).castShadow = false;
+    box(4.7, 0.09, 4.6, acousticMats[(ix + iz + f) % 3], -20.4 + ix * 5.85, FH - 0.23 + ceilDy, -9.8 + iz * 6.4, room).castShadow = false;
   }
   for (const bz of [-7.6, 2.2, 10.6]) {
-    box(41, 0.1, 0.5, stripLightMat, 0, FH - 0.44, bz, room).castShadow = false;
-    box(41, 0.16, 0.55, new THREE.MeshBasicMaterial({ color: 0xcbb691 }), 0, FH - 0.24, bz, room).castShadow = false;
+    box(41, 0.1, 0.5, stripLightMat, 0, FH - 0.44 + ceilDy, bz, room).castShadow = false;
+    box(41, 0.16, 0.55, new THREE.MeshBasicMaterial({ color: 0xcbb691 }), 0, FH - 0.24 + ceilDy, bz, room).castShadow = false;
   }
   for (const bz of [-10.5, -4.5, 1.5, 7.5, 12])
-    box(BW - 1.4, 0.26, 0.38, new THREE.MeshBasicMaterial({ color: 0xb99068 }), 0, FH - 0.3, bz, room).castShadow = false;
+    box(BW - 1.4, 0.26, 0.38, new THREE.MeshBasicMaterial({ color: 0xb99068 }), 0, FH - 0.3 + ceilDy, bz, room).castShadow = false;
+  // label lantai berbingkai di dinding timur sisi utara pintu lift
+  // (terbaca dari titik tunggu lobi 18,2, 6,9; koridor pintu tetap bebas)
+  signBoard(room, `${title} · ${sub.toUpperCase()}`, 23.16, 4.75, 2.35, 5.0, 0.95, -Math.PI / 2,
+    { bg: '#22303a', font: 92, spacing: 6 });
   // panel dinding terang belakang + samping (timur ber-bukaan pintu lift)
   box(BW - 1.4, FH - 0.4, 0.18, M(0xf1e7d0, { roughness: 0.95, emissive: 0xdcc9a4, emissiveIntensity: 0.14 }),
     0, FH / 2, -BD / 2 + 0.72, room).castShadow = false;
@@ -160,12 +178,15 @@ for (const { f, carpet, cw, cd, cz } of UPPER_FLOORS) {
     box(3.2, 0.5, 0.24, mullMat, -16, 6.05, 2.6, room);
     meetingRoom(room, -15.5, -2);
     analyticsScreen(room, -15.5, 3.9, -13.05, 5.4, 2.7, 0);
-    // ruang meeting kaca kanan-depan; celah di partisi barat sejajar lobi lift
+    // ruang meeting kaca kanan-depan; celah di partisi barat sejajar lobi lift.
+    // Zona bebas lobi: meja meeting digeser ke selatan-barat (pusat 15,8, 10,45)
+    // sehingga koridor pintu lift z 5,2..8,2 dan titik tunggu (18,2, 6,9)
+    // di sisi timur-utara ruangan bebas furnitur.
     glassWall(room, 16.4, 3.4, 8.6, 0);
     glassWall(room, 12.1, 4.3, 1.8, Math.PI / 2);
     glassWall(room, 12.1, 10.4, 3.6, Math.PI / 2);
-    meetingRoom(room, 16.9, 7.8);
-    analyticsScreen(room, 16.9, 3.9, 13.05, 5.4, 2.7, Math.PI);
+    meetingRoom(room, 15.8, 10.45);
+    analyticsScreen(room, 23.15, 3.9, 10.45, 4.6, 2.3, -Math.PI / 2);
     // workspace tengah 6 meja 2 baris x 3, aksen bergilir
     const accents = [0x2f7fd0, 0xff8a3d, 0x2ea88a, 0xe85d9e];
     let ai = 0;
@@ -173,7 +194,9 @@ for (const { f, carpet, cw, cd, cz } of UPPER_FLOORS) {
       genericDesk(room, dx, dz, accents[ai++ % 4]);
     // rak rendah pembagi workspace <-> koridor lift + tanaman di atasnya
     bookShelf(room, -1, 4.7, 0, 11, 2, 12, 1.75);
-    plantIn(-5.6, 4.7, 0.45, room); plantIn(3.6, 4.7, 0.45, room);
+    // tanaman kecil duduk di atas rak (permukaan rak y 0,24+1,75), bukan di lantai
+    plantIn(-5.6, 4.7, 0.45, room).position.y = 1.99;
+    plantIn(3.6, 4.7, 0.45, room).position.y = 1.99;
     // whiteboard dinding belakang di antara dua ruang meeting
     box(7.6, 3.6, 0.16, mullMat, 2.5, 3.6, -13.15, room).castShadow = false;
     box(7.3, 3.3, 0.1, M(0xf4f0fb, { emissive: 0xd9ccf5, emissiveIntensity: 0.3, roughness: 0.4 }),
@@ -259,8 +282,12 @@ for (const { f, carpet, cw, cd, cz } of UPPER_FLOORS) {
     sofaUnit(room, -14, 5.6, 0, 6.2, 0xa78bfa);
     sofaUnit(room, -14, 11.4, Math.PI, 6.2, 0x5da85f);
     [[-4, 8.6, 0xf2b134], [-1, 10.4, 0xe85d9e], [2, 8.6, 0x2ea88a], [5, 10.4, 0x2f7fd0]].forEach(([bx, bz, bc]) => {
-      const bean = blob(1.25, 0.72, 1.25, M(bc, { roughness: 0.95 }), bx, 0.75, bz, room);
-      bean.position.y = 0.72;
+      // bean bag duduk di lantai (dasar rata y 0,24) + jahitan keliling + lekukan atas
+      blob(1.3, 0.68, 1.3, M(bc, { roughness: 0.95 }), bx, 0.9, bz, room);
+      const seam = new THREE.Mesh(new THREE.TorusGeometry(1.24, 0.045, 8, 36),
+        new THREE.MeshStandardMaterial({ color: bc, roughness: 1 }));
+      seam.rotation.x = Math.PI / 2; seam.position.set(bx, 0.62, bz); room.add(seam);
+      blob(0.62, 0.2, 0.62, M(bc, { roughness: 1 }), bx, 1.48, bz, room);
     });
     // pantry kecil kanan-depan + partisi kaca (celah sejajar lobi lift)
     counterUnit(room, 17.8, 12.1, 0, 7.2, 0x2ea88a);
@@ -292,13 +319,16 @@ for (const { f, carpet, cw, cd, cz } of UPPER_FLOORS) {
     glassWall(room, -14.3, -1, 3.4, 0, 5.2);
     box(3.6, 0.5, 0.24, mullMat, -17.8, 5.45, -1, room);
     genericDesk(room, -17.8, -8.3, 0x22303a);
-    signBoard(room, 'CEO', -17.8, 2.35, -6.9, 2.2, 0.62, 0);
-    sofaUnit(room, -17.8, -3.4, Math.PI, 5.0, 0x22303a);
+    // sign CEO menempel dinding belakang di atas meja (bukan melayang di depan meja)
+    signBoard(room, 'CEO', -17.8, 5.15, -13.1, 2.6, 0.75, 0);
+    // sofa CEO menempel dinding barat menghadap timur: bukaan pintu ruang
+    // kaca x -19,6..-16 di z=-1 dan koridor masuk ke meja bebas furnitur
+    sofaUnit(room, -21.85, -5.9, Math.PI / 2, 5.0, 0x22303a);
     plantIn(-21.6, -11.9, 1.25, room);
     // lounge eksekutif kanan-depan
     sofaUnit(room, 16.5, 9.2, Math.PI, 6.4, 0x5da85f);
     sofaUnit(room, 21.6, 2.4, -Math.PI / 2, 5.0, 0xf2b134);
-    coffeeTable(room, 16.5, 5.9, 4.6);
+    coffeeTable(room, 15.2, 7.15, 4.6);   // selatan koridor pintu lift/titik tunggu
     // lemari trofi dinding belakang kanan, 4 piala emas
     const trophy = new THREE.Group(); trophy.position.set(17.5, 0.24, -12.9); room.add(trophy);
     box(6.2, 3.1, 0.85, M(0x8a6844, { roughness: 0.8 }), 0, 1.55, 0, trophy);

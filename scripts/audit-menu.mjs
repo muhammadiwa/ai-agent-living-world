@@ -52,6 +52,7 @@ await shot('45-menu-desktop.png');
 
 // klik rel: pipeline / aktivitas / pengaturan / agent / gedung
 for (const [key, sel, file] of [
+  ['tugas', '.sheet.open .task-row', '46b-menu-tugas.png'],
   ['pipeline', '.sheet.dark.open', '46-menu-pipeline.png'],
   ['aktivitas', '.sheet.open .log-list, .sheet.open .log-empty', '47-menu-aktivitas.png'],
   ['pengaturan', '.sheet.open select', '48-menu-pengaturan.png'],
@@ -67,6 +68,16 @@ for (const [key, sel, file] of [
   const closed = await page.evaluate(() => !document.querySelector('.sheet.open'));
   check('rail ' + key + ' closes via X', closed);
 }
+// panel Tugas: 10 baris agent + form brief disabled (Integrasi Diperlukan)
+await page.click('.rail button[data-rail="tugas"]'); await wait(500);
+const tugas = await page.evaluate(() => ({
+  rows: document.querySelectorAll('.sheet.open .task-row').length,
+  briefDisabled: document.querySelector('#brief-input')?.disabled === true,
+  note: document.querySelector('#brief-integ-note')?.textContent.includes('Integrasi Diperlukan'),
+}));
+check('tugas 10 baris + brief disabled berlabel integrasi',
+  tugas.rows === 10 && tugas.briefDisabled && tugas.note, JSON.stringify(tugas));
+await page.keyboard.press('Escape'); await wait(350);
 // pengaturan: ubah kualitas + waktu lewat select asli
 await page.click('.rail button[data-rail="pengaturan"]'); await wait(400);
 const selects = await page.$$('.sheet.open select');
@@ -139,6 +150,7 @@ check('mobile nav visible', v.display !== 'none' && v.fullyIn, JSON.stringify(v)
 check('mobile rail hidden', (await visible('.rail')).display === 'none');
 await shot('51-menu-mobile.png');
 for (const [key, sel, file] of [
+  ['tugas', '.sheet.open', '52b-menu-mobile-tugas.png'],
   ['pipeline', '.sheet.dark.open', '52-menu-mobile-pipeline.png'],
   ['aktivitas', '.sheet.open', '53-menu-mobile-aktivitas.png'],
   ['pengaturan', '.sheet.open', '54-menu-mobile-pengaturan.png'],

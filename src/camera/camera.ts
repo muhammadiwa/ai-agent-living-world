@@ -286,10 +286,28 @@ function exitBuildingPoints() {
     new THREE.Vector3(-8, 4.2, 9),        // sudah di luar, di plaza
   ];
 }
+// Rute dari/ke belakang gedung (taman, z<-40) tidak boleh memotong gedung:
+// lewat waypoint depan gedung (-8,27,44) dulu; tujuan/asal rendah di
+// belakang (agent taman) juga lewat koridor timur (42,18,-38) agar segmen
+// depan->taman tidak menembus atap/dinding belakang.
+function frontDetourPoints(fromPos, toPos) {
+  const fromBehind = fromPos.z < -40, toBehind = toPos.z < -40;
+  if (fromBehind === toBehind) return [];
+  if (fromBehind)
+    return [...(fromPos.y < 20 ? [new THREE.Vector3(42, 18, -38)] : []),
+            new THREE.Vector3(-8, 27, 44)];
+  return [new THREE.Vector3(-8, 27, 44),
+          ...(toPos.y < 20 ? [new THREE.Vector3(42, 18, -38)] : [])];
+}
 function buildRoute(fromFloor, toFloor, startPos, destPos) {
   const pts = [startPos.clone()];
   if (toFloor === null) {
-    if (fromFloor === null) { pts.push(destPos.clone()); return pts; }
+    if (fromFloor === null) {
+      // eksterior->eksterior menyeberangi gedung pada ketinggian rendah
+      if (Math.min(startPos.y, destPos.y) < 34)
+        pts.push(...frontDetourPoints(startPos, destPos));
+      pts.push(destPos.clone()); return pts;
+    }
     if (fromFloor > 0) {
       pts.push(...roomToLiftPoints(fromFloor));
       pts.push(W(LIFT.x, floorEyeY(fromFloor), LIFT.z));
@@ -297,10 +315,12 @@ function buildRoute(fromFloor, toFloor, startPos, destPos) {
       pts.push(...liftToRoomPoints(0));
     }
     pts.push(...exitBuildingPoints());
+    pts.push(...frontDetourPoints(pts[pts.length - 1], destPos));
     pts.push(destPos.clone());
     return pts;
   }
   if (fromFloor === null) {
+    pts.push(...frontDetourPoints(startPos, new THREE.Vector3(-8, 3.8, 7)));
     pts.push(...enterBuildingPoints());
     if (toFloor > 0) {
       pts.push(W(LIFT.x, floorEyeY(0), LIFT.z));
@@ -333,5 +353,5 @@ function routeDuration(pts) {
   return THREE.MathUtils.clamp(len / 8.5, 1.6, 15);
 }
 
-  Object.assign(ctx, { EYE, W, floorEyeY, VIEWS, interiorZoneMeshes, setInteriorFloor, V3, REDUCED_MOTION, povSpeedLimit, buildPovAnim, flyKeys, flyTo, insideRoom, insideL1, liftPoints, roomToLiftPoints, liftToRoomPoints, enterBuildingPoints, exitBuildingPoints, buildRoute, pointsToKeys, routeDuration });
+  Object.assign(ctx, { EYE, W, floorEyeY, VIEWS, interiorZoneMeshes, setInteriorFloor, V3, REDUCED_MOTION, povSpeedLimit, buildPovAnim, flyKeys, flyTo, insideRoom, insideL1, liftPoints, roomToLiftPoints, liftToRoomPoints, enterBuildingPoints, exitBuildingPoints, buildRoute, pointsToKeys, routeDuration, frontDetourPoints });
 }

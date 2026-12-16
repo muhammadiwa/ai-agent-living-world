@@ -1,14 +1,27 @@
 import { useHud } from '../../state/store';
 
+const CAT_CLASS: Record<string, string> = {
+  Status: 'cat-status',
+  Tugas: 'cat-tugas',
+  Catatan: 'cat-catatan',
+  'Luar ruangan': 'cat-luar',
+  Aktivitas: 'cat-aktivitas',
+};
+
 export function ActivityPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { activity } = useHud();
   return (
     <section className={`sheet${open ? ' open' : ''}`} id="sheet-aktivitas"
-      role="dialog" aria-modal="true" aria-label="Aktivitas agent">
+      role="dialog" aria-modal="false" aria-labelledby="sheet-aktivitas-title">
       <div className="sheet-head">
         <div>
-          <h2>Aktivitas</h2>
-          <div className="sheet-sub">Log perubahan status nyata agent clone</div>
+          <h2 className="sheet-title" id="sheet-aktivitas-title" tabIndex={-1}>
+            Aktivitas
+          </h2>
+          <div className="sheet-sub">
+            Log perubahan status, tugas, catatan, dan aktivitas luar ruangan
+            agent clone
+          </div>
         </div>
         <button className="sheet-close" type="button" data-close
           aria-label="Tutup aktivitas" onClick={onClose}>✕</button>
@@ -18,7 +31,10 @@ export function ActivityPanel({ open, onClose }: { open: boolean; onClose: () =>
           {activity.length ? activity.map((e, i) => (
             <div className="log-item" key={`${e.time}-${i}`}>
               <span className="log-time">{e.time}</span>
-              <span>{e.text}</span>
+              <span className={`log-cat ${CAT_CLASS[e.category] ?? 'cat-aktivitas'}`}>
+                {e.category}
+              </span>
+              <span className="log-text">{e.text}</span>
             </div>
           )) : (
             <div className="log-empty">

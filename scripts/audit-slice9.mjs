@@ -8,7 +8,8 @@ const browser = await puppeteer.launch({ headless: true,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1600, height: 1000 });
-page.on('pageerror', e => console.log('[pageerror]', e.message));
+const errors = [];
+page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
 await page.goto('file://' + resolve('dist/index.html'));
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
 await page.evaluate(() => { window.__freeze(); window.__setTimeMode('siang', true); });
@@ -74,3 +75,15 @@ const m = await page.evaluate(() => {
 });
 console.log('traffic+parking:', JSON.stringify(m, null, 1));
 await browser.close();
+const fail = [];
+if (!gateMoment) fail.push('tidak ada penumpang melintas dekat gerbang');
+if (!(m.minGap > 0)) fail.push('minGap ' + m.minGap);
+if (m.stoppedOutside !== 0) fail.push('bus berhenti di luar halte ' + m.stoppedOutside);
+if (!(m.barrierMax > 0.9)) fail.push('palang tidak membuka penuh ' + m.barrierMax);
+if (!(m.maxPersonJumpPerQuarterSec <= 3)) fail.push('lompatan orang ' + m.maxPersonJumpPerQuarterSec);
+if (m.phases.length < 3) fail.push('fase parkir ' + m.phases.join(','));
+if (!(m.busArrivals > 0)) fail.push('tidak ada bus tiba');
+if (!(m.boarding > 0)) fail.push('tidak ada boarding selesai');
+if (errors.length) fail.push('pageerrors');
+console.log(fail.length ? 'FAIL ' + fail.join(', ') : 'AUDIT SLICE9 PASS');
+process.exit(fail.length ? 1 : 0);

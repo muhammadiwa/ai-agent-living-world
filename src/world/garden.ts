@@ -26,10 +26,13 @@ function tree(x, z, s = 1) {
   }
   g.position.set(x, 0, z); g.scale.setScalar(s); scene.add(g);
 }
-[[-42, -38, 1.2], [26, -42, 1.1], [38, 22, 1.0], [-44, 30, 1.15], [-72, -22, 1.25],
- [75, 41, 1.05], [-70, 38, 1.0], [24, 38, 0.95], [-38, -8, 0.9], [30, -20, 0.9],
- [-58, -42, 1.15], [64, -38, 1.1], [-16, 46, 0.9], [2, 46, 0.9], [-84, 8, 1.1], [86, 4, 1.0],
- [-30, 44, 1.0], [16, 48, 0.95], [-62, 44, 1.1], [74, 44, 1.0], [-76, -34, 1.15], [80, -30, 1.05]
+// semua batang di dalam pulau (tepi dalam trotoar x ±76,45 / z 56,45..-84,45):
+// pohon lama di aspal barat (-84,8), timur (86,4)/(80,-30), trotoar (-76,-34),
+// slab parkir (38,22) dan mepet tikungan (75,41)/(74,44) digeser masuk rumput
+[[-42, -38, 1.2], [26, -42, 1.1], [28, 22, 1.0], [-44, 30, 1.15], [-72, -22, 1.25],
+ [69, 39, 1.05], [-70, 38, 1.0], [24, 38, 0.95], [-38, -8, 0.9], [30, -20, 0.9],
+ [-58, -42, 1.15], [64, -38, 1.1], [-16, 46, 0.9], [2, 46, 0.9], [-73, 6, 1.1], [73, -3, 1.0],
+ [-30, 44, 1.0], [16, 48, 0.95], [-62, 44, 1.1], [67, 43, 1.0], [-71, -36, 1.15], [72, -34, 1.05]
 ].forEach(([x, z, s]) => tree(x, z, s));
 
 const lampGlow = M(0xffe2a8, { emissive: 0xffc46b, emissiveIntensity: 1.8 });
@@ -165,12 +168,17 @@ const GAZEBO = { x: 14, z: -62 };
     // bangku melengkung antar-tiang (sisi barat dibiarkan terbuka untuk masuk)
     if (i !== 3 && i !== 4) {
       const a2 = a + Math.PI / 8;
-      const bench = box(3.6, 0.22, 0.95, woodMat,
-        Math.cos(a2) * 4.35, 1.35, Math.sin(a2) * 4.35, g);
-      bench.rotation.y = -a2 + Math.PI / 2;
-      const back = box(3.6, 0.8, 0.18, woodMat,
-        Math.cos(a2) * 4.82, 1.95, Math.sin(a2) * 4.82, g);
-      back.rotation.y = bench.rotation.y;
+      const bench = new THREE.Group();
+      bench.position.set(Math.cos(a2) * 4.35, 0, Math.sin(a2) * 4.35);
+      bench.rotation.y = -a2 + Math.PI / 2; g.add(bench);
+      box(3.6, 0.22, 0.95, woodMat, 0, 1.35, 0, bench);
+      box(3.6, 0.8, 0.18, woodMat, 0, 1.95, 0.47, bench);
+      // kaki/pedestal: 2 panel ujung dari dek (y 0,69) ke dudukan + penopang sandaran
+      for (const dx of [-1.45, 1.45]) {
+        box(0.3, 0.68, 0.85, stoneDarkMat, dx, 1.0, 0, bench);
+        box(0.18, 0.75, 0.16, woodMat, dx, 1.72, 0.47, bench);
+      }
+      box(3.2, 0.14, 0.6, stoneDarkMat, 0, 0.76, 0, bench).castShadow = false;
     }
   }
   const roof = new THREE.Mesh(new THREE.ConeGeometry(7.3, 3.1, 8), terraMat);
@@ -195,10 +203,11 @@ function gardenBench(x, z, ry) {
   for (const dx of [-1.7, 1.7]) box(0.28, 0.72, 0.95, mullMat, dx, 0.36, 0, bench);
   scene.add(bench);
 }
-gardenBench(-48, -45.8, Math.PI); gardenBench(-36, -45.8, Math.PI); gardenBench(-24, -45.8, Math.PI);
-gardenBench(-48, -74.2, 0); gardenBench(-36, -74.2, 0); gardenBench(-24, -74.2, 0);
-gardenBench(-11.2, -60, Math.PI / 2); gardenBench(24.5, -50, -Math.PI / 2);
-gardenBench(38, -70, Math.PI); gardenBench(-64, -60, Math.PI / 2);
+// sandaran di +z lokal -> duduk menghadap -z lokal; ry dipilih agar muka ke kolam
+gardenBench(-48, -45.8, 0); gardenBench(-36, -45.8, 0); gardenBench(-24, -45.8, 0);
+gardenBench(-48, -74.2, Math.PI); gardenBench(-36, -74.2, Math.PI); gardenBench(-24, -74.2, Math.PI);
+gardenBench(-11.2, -60, Math.PI / 2); gardenBench(24.5, -50, Math.PI / 2);
+gardenBench(38, -70, Math.PI / 2); gardenBench(-64, -60, -Math.PI / 2);
 [[-64, -44, 1.5], [-64, -72, 1.4], [24, -72, 1.45], [4, -44, 1.15],
  [-8, -76, 1.3], [70, -74, 1.45], [-72, -58, 1.35], [36, -42, 1.2],
  [-58, -80, 1.25], [30, -80, 1.2]].forEach(([x, z, s]) => tree(x, z, s));
@@ -244,9 +253,16 @@ const AMPHI = { x: 58, z: -60 };
       const seat = box(1.55, 0.5, 1.5, M(seatCols[(i + row) % 4], { roughness: 0.85 }),
         Math.cos(a) * r, h + 0.42, Math.sin(a) * r, g);
       seat.rotation.y = -a;
+      // pedestal beton di bawah dudukan + penopang sandaran (tidak melayang)
+      const ped = box(1.05, 0.42, 1.05, stoneDarkMat,
+        Math.cos(a) * r, h + 0.02, Math.sin(a) * r, g);
+      ped.rotation.y = -a;
       const back = box(0.24, 1.05, 1.5, M(seatCols[(i + row) % 4], { roughness: 0.85 }),
         Math.cos(a) * (r + 0.78), h + 0.85, Math.sin(a) * (r + 0.78), g);
       back.rotation.y = -a;
+      const brace = box(0.16, 0.85, 0.9, stoneDarkMat,
+        Math.cos(a) * (r + 0.82), h + 0.28, Math.sin(a) * (r + 0.82), g);
+      brace.rotation.y = -a;
     }
   }
   // tiang + string lights di atas area penonton
@@ -279,14 +295,19 @@ function directionSign(x, z, ry, lines) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
   cyl(0.11, 0.14, 4.4, woodMat, 0, 2.2, 0, g, 10);
   lines.forEach(([text, dir], i) => {
-    const board = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.85, 0.16),
-      [woodMat, woodMat, woodMat, woodMat,
-       new THREE.MeshStandardMaterial({
-         map: signTexture(text, { w: 1200, h: 190, font: 104, bg: '#5a4632', spacing: 4 }),
-         roughness: 0.8 }),
-       woodMat]);
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: signTexture(text, { w: 1200, h: 190, font: 104, bg: '#5a4632', spacing: 4 }),
+      roughness: 0.8 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.85, 0.16), woodMat);
     board.position.set(dir * 0.7, 3.95 - i * 0.98, 0);
     board.castShadow = true; g.add(board);
+    // muka teks dua sisi (plane belakang diputar agar tidak mirror)
+    for (const sz of [1, -1]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 0.8), faceMat);
+      face.position.set(dir * 0.7, 3.95 - i * 0.98, sz * 0.09);
+      face.rotation.y = sz > 0 ? 0 : Math.PI;
+      g.add(face);
+    }
     const tip = box(0.7, 0.6, 0.16, woodMat, dir * 3.75, 3.95 - i * 0.98, 0, g);
     tip.rotation.z = dir * Math.PI / 4;
   });
@@ -307,6 +328,7 @@ directionSign(28.3, -35.6, 0.4, [['AMPHITHEATER', 1], ['TAMAN · KOLAM', -1], ['
   stringLights(cafe, tops[1], new THREE.Vector3(8.2, 5.7, 6.2), 0.9, 9);
   stringLights(cafe, new THREE.Vector3(-8.2, 5.7, 6.2), new THREE.Vector3(8.2, 5.7, 6.2), 0.8, 13);
 }
+
 
   Object.assign(ctx, { trunkMat, leafCols, tree, lampGlow, lamp, gardenAnim, stoneMat, stoneDarkMat, woodMat, terraMat, poolGlowMat, stringBulbMat, stringWireMat, stringLights, POOL, updateGarden, GAZEBO, gardenBench, AMPHI, directionSign });
 }
