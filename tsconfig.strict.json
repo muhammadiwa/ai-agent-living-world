@@ -16,6 +16,8 @@
     "src/components/hud/icons.tsx",
     "src/agents/pipelineData.ts",
     "src/agents/face.ts",
+    "src/components/hud/AgentFilter.tsx",
+    "src/components/hud/AnalyticsPanel.tsx",
     "src/three/engine.ts",
     "src/three/merge.ts",
     "src/three/loop.ts",

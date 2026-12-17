@@ -18,7 +18,7 @@ function tree(x, z, s = 1) {
     }
   } else {
     for (let i = 0; i < 3; i++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(2.3 - i * 0.45, 16, 12),
+      const b = new THREE.Mesh(new THREE.SphereGeometry(2.3 - i * 0.45, 12, 9),
         M(leafCols[Math.floor(rnd() * 4)], { roughness: 1, flatShading: true }));
       b.position.set((rnd() - 0.5) * 1.6, 4.4 + i * 1.35, (rnd() - 0.5) * 1.6);
       b.castShadow = true; g.add(b);
@@ -38,7 +38,7 @@ function tree(x, z, s = 1) {
 const lampGlow = M(0xffe2a8, { emissive: 0xffc46b, emissiveIntensity: 1.8 });
 function lamp(x, z) {
   cyl(0.11, 0.14, 4.6, mullMat, x, 2.3, z);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), lampGlow);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), lampGlow);
   bulb.position.set(x, 4.85, z); scene.add(bulb);
 }
 [[-34, 22], [18, 22], [-34, -3], [18, -3], [-14, 34], [-2, 34], [-14, 52], [-2, 52],
@@ -56,6 +56,30 @@ const woodMat = M(0x9a6b44, { roughness: 0.85 });
 const terraMat = M(0x8a4f3a, { roughness: 0.8 });
 // material lampu taman/kolam/string: intensitasnya diatur mode waktu (slice 6)
 const poolGlowMat = M(0x9fd8e8, { emissive: 0x3fa8c8, emissiveIntensity: 0.25, roughness: 0.3 });
+// air kolam: tekstur noise prosedural yang offset-nya digeser di
+// updateGarden — permukaan tidak lagi bidang warna datar yang diam.
+const poolWaterTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#4fb3cf'; g.fillRect(0, 0, 256, 256);
+  let seed = 7;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 900; i++) {
+    g.strokeStyle = ['#6fc6de', '#3d9dbd', '#8fd4e8'][Math.floor(rand() * 3)];
+    g.globalAlpha = 0.18 + rand() * 0.3; g.lineWidth = 1 + rand() * 1.6;
+    const x = rand() * 256, y = rand() * 256, w = 8 + rand() * 26;
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + w / 2, y + (rand() - 0.5) * 5, x + w, y); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(5, 3); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+const poolWaterMat = new THREE.MeshStandardMaterial({
+  map: poolWaterTex, roughness: 0.12, metalness: 0.25,
+  transparent: true, opacity: 0.92,
+});
 const stringBulbMat = M(0xffe2a8, { emissive: 0xffc46b, emissiveIntensity: 0.12, roughness: 0.4 });
 const stringWireMat = M(0x2b3540, { roughness: 0.7 });
 // string lights: kabel melengkung (catenary sederhana) + bohlam kecil
@@ -90,7 +114,7 @@ const POOL = { x: -36, z: -60, w: 46, d: 24 };   // kolam diperbesar proporsiona
     POOL.x, 0.36, POOL.z);
   basin.castShadow = false;
   const water = new THREE.Mesh(new THREE.BoxGeometry(POOL.w, 0.16, POOL.d),
-    M(0x4fb3cf, { roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.88 }));
+    poolWaterMat);
   water.position.set(POOL.x, 0.62, POOL.z); water.receiveShadow = true; scene.add(water);
   // garis cahaya lampu kolam di tepi dalam (menyala malam)
   for (const sz of [-1, 1]) {
@@ -134,6 +158,7 @@ const POOL = { x: -36, z: -60, w: 46, d: 24 };   // kolam diperbesar proporsiona
 function updateGarden(dt) {
   gardenAnim.t += dt;
   const t = gardenAnim.t;
+  poolWaterTex.offset.set((t * 0.008) % 1, (t * 0.003) % 1);
   for (const drop of gardenAnim.droplets) {
     const u = drop.userData;
     const k = (t * u.speed + u.phase) % 1;               // 0 puncak -> 1 jatuh ke kolam

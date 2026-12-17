@@ -21,10 +21,11 @@ for (const view of ['semua', 'l1', 'l3', 'taman']) {
   console.log(view, JSON.stringify(stats[view]));
 }
 await browser.close();
-// Batas regresi census 2026-12-16 (setelah merge avatar meja +
-// InstancedMesh droplet): 1.185 mesh, 1.505 call view semua, 560.158 tri.
+// Batas regresi census 2026-12-16 malam (sopir+interior, awan/burung
+// dinamis, segmen capsule/blob/rambut diturunkan): 1.338 mesh,
+// 1.559 call view semua, 582.924 tri, 9 lampu.
 const fail = [];
-if (stats.semua.meshes > 1300) fail.push('meshes ' + stats.semua.meshes);
+if (stats.semua.meshes > 1360) fail.push('meshes ' + stats.semua.meshes);
 if (stats.semua.calls > 1700) fail.push('calls ' + stats.semua.calls);
 if (stats.semua.triangles > 650000) fail.push('triangles ' + stats.semua.triangles);
 if (stats.semua.lights > 12) fail.push('lights ' + stats.semua.lights);

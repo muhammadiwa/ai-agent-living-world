@@ -177,8 +177,20 @@ belum masuk subset itu.
   sebelumnya kosong kini ada 4 pengunjung duduk berpasangan menghadap meja
   (meja tengah tetap bebas untuk agent idle) + 1 server berapron memegang
   nampan dekat pintu, ekspresi santai. Orang di gazebo/taman/futsal/
-  amphitheater/security adalah agent idle yang sudah berwajah; kendaraan
-  tidak punya figur sopir. Audit `scripts/audit-people-face.mjs`.
+  amphitheater/security adalah agent idle yang sudah berwajah. Audit
+  `scripts/audit-people-face.mjs`.
+- Sopir kendaraan (2026-12-16): 4 mobil + 4 bus kini punya figur sopir
+  berwajah (pool `peopleFaceMesh` mood baru `driving` — fokus, tatapan ke
+  depan) duduk di sisi kanan (setir kanan), tangan di setir, variasi
+  rambut/kulit/pakaian; sopir bus berseragam, sebagian bertopi. Kaca
+  kendaraan menjadi tembus pandang (sebelumnya opak, interior tak
+  terlihat) dengan pilar jendela, dasbor, kursi penumpang/baris kursi bus
+  kosong; badan bus kini hanya sampai sill jendela. Sopir + interior
+  memakai 1 material vertex-color bersama sehingga ter-merge menjadi
+  1 mesh + 1 wajah per kendaraan. Perilaku traffic/boarding tidak berubah.
+  Audit `scripts/audit-driver.mjs`. Census view semua: 1.319 mesh,
+  1.551 draw call, 693.718 segitiga, 9 lampu (sebelumnya 1.297 / 1.529 /
+  645.170 / 9).
 - Performa/kode tahap 2 (2026-12-16): avatar meja digabung per material
   di dalam grup avatarnya (278 → 90 mesh, toggle visible saat agent di
   luar tetap jalan), 42 droplet air mancur menjadi 1 InstancedMesh,
@@ -191,6 +203,18 @@ belum masuk subset itu.
   exit nonzero saat gagal. Census view semua (`scripts/audit-perf.mjs`,
   headless SwiftShader): 1.185 mesh, 753 caster, 1.505 draw call,
   560.158 segitiga (geometri tidak berubah), 9 lampu.
+- Environment lighting/IBL + kaca fasad (2026-12-17): `scene.environment`
+  kini PMREM dari gradien langit yang sama dengan sky dome (+ cakram
+  matahari/bulan + tanah di bawah horizon), digenerate sekali per palet
+  siang/senja/malam saat init dan ditukar di tengah blend 2,6 detik;
+  intensitas env di-lerp per palet (0,55/0,42/0,16) dan hemisphere
+  diturunkan sebagai kompensasi. Pane jendela "menyala" (`litMat`) yang
+  dulu kuning opak di semua mode — checkerboard kuning di fasad siang —
+  kini warnanya ikut palet: siang kaca kebiruan pucat nyaris tanpa
+  emissive, senja/malam tetap hangat menyala. Kaca fasad lebih metalik/
+  halus agar memantulkan langit. Census view semua siang tidak berubah
+  (1.338 mesh, 1.052 draw call, 400.824 segitiga, 9 lampu; audit
+  `scripts/audit-env.mjs`, screenshot `68-env-before/after-*`).
 
 ## Batas yang diketahui
 - GitHub Pages belum aktif (lihat Online); `index.html` di root adalah

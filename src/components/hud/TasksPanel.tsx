@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { AgentStatus } from '../../types';
+import { AgentFilter, matchesAgent, type StatusFilter } from './AgentFilter';
 import { useHud, type HudAgentView } from '../../state/store';
 import { readablePair, STATUS_BADGE_BG } from './contrast';
 
@@ -75,6 +77,9 @@ export function TasksPanel({ open, onClose, onFocus }: {
   onFocus: (key: string) => void;
 }) {
   const { agents } = useHud();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<StatusFilter>('semua');
+  const shown = agents.filter((a) => matchesAgent(a, query, filter));
   const demo = agents.some((a) => a.task.startsWith('[DEMO]'));
   return (
     <section className={`sheet${open ? ' open' : ''}`} id="sheet-tugas"
@@ -98,9 +103,21 @@ export function TasksPanel({ open, onClose, onFocus }: {
             pekerjaan nyata. Reset ke idle lewat panel Agent atau Pengaturan.
           </div>
         )}
+        <AgentFilter idPrefix="tugas" query={query} setQuery={setQuery}
+          filter={filter} setFilter={setFilter}
+          shown={shown.length} total={agents.length} />
+        {shown.length === 0 && agents.length > 0 && (
+          <div className="filter-empty">
+            Tidak ada agent cocok dengan pencarian/filter ini.{' '}
+            <button type="button"
+              onClick={() => { setQuery(''); setFilter('semua'); }}>
+              Reset filter</button>
+          </div>
+        )}
         <div className="task-groups">
           {GROUPS.map((g) => {
-            const members = agents.filter((a) => a.status === g.status);
+            const members = shown.filter((a) => a.status === g.status);
+            if (members.length === 0) return null;
             return (
               <section key={g.status} className={`task-group task-group-${g.status}`}
                 aria-label={`Agent ${g.label}: ${members.length}`}>
@@ -111,15 +128,22 @@ export function TasksPanel({ open, onClose, onFocus }: {
                   {g.label}
                   <span className="task-group-count">{members.length}</span>
                 </h3>
-                {members.length ? members.map((a) => (
+                {members.map((a) => (
                   <TaskRow key={a.key} agent={a} onFocus={onFocus} />
-                )) : (
-                  <div className="task-group-empty">Tidak ada agent</div>
-                )}
+                ))}
               </section>
             );
           })}
         </div>
+        {(() => {
+          const empty = GROUPS.filter((g) =>
+            shown.every((a) => a.status !== g.status));
+          return empty.length && shown.length ? (
+            <p className="task-empty-summary">
+              Status kosong: {empty.map((g) => g.label).join(', ')}.
+            </p>
+          ) : null;
+        })()}
         <form className="brief-form" aria-describedby="brief-integ-note"
           onSubmit={(e) => e.preventDefault()}>
           <label className="brief-label" htmlFor="brief-input">

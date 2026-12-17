@@ -24,6 +24,9 @@ function mergeStatic() {
   const dynamic = new Set<any>();
   const mark = (o: any) => { if (o) dynamic.add(o); };
   mark(sky); mark(futsalBall); mark(cafeMug); mark(ctx.parkBarrier); mark(ctx.liftCabin);
+  // awan melayang + burung melingkar: grupnya bergerak tiap frame
+  for (const c of ctx.clouds || []) mark(c.g);
+  for (const b of ctx.birds || []) mark(b.g);
   for (const v of traffic) {
     mark(v.obj);
     for (const w of v.obj.userData.wheels || []) mark(w);

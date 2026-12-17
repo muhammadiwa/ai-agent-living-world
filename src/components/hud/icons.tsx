@@ -16,6 +16,9 @@ export const RailIcons = {
   pipeline: (
     <svg viewBox="0 0 24 24" {...P}><rect x="3" y="4" width="6" height="6" rx="2" /><rect x="15" y="14" width="6" height="6" rx="2" /><path d="M9 7h6a3 3 0 0 1 3 3v4" /><circle cx="18" cy="7" r="1" fill="currentColor" /></svg>
   ),
+  analitik: (
+    <svg viewBox="0 0 24 24" {...P}><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /></svg>
+  ),
   aktivitas: (
     <svg viewBox="0 0 24 24" {...P}><path d="M3 12h4l2.5-6 4 12L16 12h5" /></svg>
   ),

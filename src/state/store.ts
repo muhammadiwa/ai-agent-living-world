@@ -12,7 +12,7 @@ import type {
  * Tipe lokal di bawah memperluas types.ts (di luar domain UI/HUD) tanpa
  * mengubahnya: sheet 'tugas', note/updatedAt per agent, kategori aktivitas.
  */
-export type HudSheetName = SheetName | 'tugas';
+export type HudSheetName = SheetName | 'tugas' | 'analitik';
 
 export interface HudAgentView extends AgentView {
   note: string;
@@ -194,7 +194,7 @@ export function createUiBridge(getCtx: () => WorldContext | null): UiBridge {
     // Argumen ekstra (prevTask/note/prevNote) dikirim status.ts agar
     // perubahan tugas/catatan ikut ter-log walau status tidak berubah;
     // tanda tangan UiBridge di types.ts tidak memuatnya.
-    onAgentStatus: (agent, from, to, task, prevTask?, note?, prevNote?) => {
+    onAgentStatus: (agent, from, to, task, prevTask?: unknown, note?: unknown, prevNote?: unknown) => {
       refreshAgents();
       const ctx = getCtx();
       const label = (s: AgentStatus) => ctx?.STATUS_LABEL?.[s] ?? s;

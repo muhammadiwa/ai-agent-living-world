@@ -47,7 +47,10 @@ function tick() {
   // shadow terjadwal: tiap 2 frame (tiap frame saat matahari bergerak/blend waktu)
   if (ctx.frames % 2 === 0 || timeState.blend) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(rawDt, 0.05);
-  if (!ctx.frozen) { updateTraffic(dt); updateGarden(dt); updateOutdoor(dt); }
+  if (!ctx.frozen) {
+    updateTraffic(dt); updateGarden(dt); updateOutdoor(dt);
+    ctx.updateIsland?.(dt); ctx.updateDeskLife?.(dt);
+  }
   // Mode waktu: saat blend berjalan perlu update tiap frame; di luar itu
   // updateTimeMode hanya mengecek jam nyata (new Date) untuk mode auto,
   // cukup 2x/detik — dulu alokasi Date tiap frame.

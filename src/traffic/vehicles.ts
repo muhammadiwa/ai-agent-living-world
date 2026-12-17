@@ -1,20 +1,158 @@
 import * as THREE from 'three';
 import type { WorldContext } from '../types';
+import { peopleFaceMesh } from '../agents/face';
 
 /** Modul hasil migrasi dari main.js (baris 634-839), perilaku dipertahankan. */
 export function initTraffic(ctx: WorldContext) {
-  const { scene, M, box, cyl, glassMat, ROAD_LEN, roadPoint } = ctx;
+  const { scene, M, box, cyl, ROAD_LEN, roadPoint } = ctx;
 // ---------- kendaraan: 4 mobil + 4 bus, hanya di jalan ----------
 const headlampMat = M(0xffe9b0, { emissive: 0xffd97a, emissiveIntensity: 1.6 });
+// Kaca kendaraan tembus pandang (beda dari glassMat gedung yang opak) agar
+// sopir + interior terlihat; depthWrite mati, renderOrder di bawah wajah.
+const vehicleGlassMat = M(0xa8c8dc, {
+  transparent: true, opacity: 0.36, roughness: 0.12, metalness: 0.1, depthWrite: false,
+});
+function glassBox(w, h, d, x, y, z, parent) {
+  const m = box(w, h, d, vehicleGlassMat, x, y, z, parent);
+  m.castShadow = false; m.receiveShadow = false; m.renderOrder = 2;
+  return m;
+}
+// Sopir + interior: semua part opak memakai 1 material vertex-color bersama,
+// jadi merge per kendaraan (three/merge.ts) menggabungkannya menjadi 1 mesh
+// per kendaraan + 1 mesh wajah pool = +2 draw call per kendaraan.
+const driverMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+const _c = new THREE.Color();
+function part(geo, color, x, y, z, parent, o: any = {}) {
+  _c.setHex(color);
+  const n = geo.attributes.position.count;
+  const cols = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { cols[i * 3] = _c.r; cols[i * 3 + 1] = _c.g; cols[i * 3 + 2] = _c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const m = new THREE.Mesh(geo, driverMat);
+  m.position.set(x, y, z);
+  if (o.rx) m.rotation.x = o.rx;
+  if (o.ry) m.rotation.y = o.ry;
+  if (o.rz) m.rotation.z = o.rz;
+  if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]);
+  m.castShadow = false; m.receiveShadow = false;
+  parent.add(m);
+  return m;
+}
+const pBox = (w, h, d, color, x, y, z, parent, o?: any) =>
+  part(new THREE.BoxGeometry(w, h, d), color, x, y, z, parent, o);
+const pSph = (r, color, x, y, z, parent, o?: any) =>
+  part(new THREE.SphereGeometry(r, 14, 10), color, x, y, z, parent, o);
+function pLimb(from, to, r, color, parent) {   // kapsul lengan bahu -> tangan di setir
+  const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+  const dir = b.clone().sub(a), len = dir.length();
+  const m = part(new THREE.CapsuleGeometry(r, Math.max(0.05, len - r), 4, 10), color,
+    (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, parent);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return m;
+}
+const DRIVER_SKIN = [0xe8b48c, 0xc98a5e, 0xf0c8a0, 0xd9a06b, 0xb87a4e, 0xe8b48c, 0xf0c8a0, 0xc98a5e];
+const DRIVER_HAIR = [0x2e2620, 0x1d1a17, 0x5a3a22, 0x4a4a4a, 0x7a4a2a, 0x241c16, 0x3a2418, 0x8a8a8a];
+const CAR_SHIRT = [0x4a9fd8, 0xd96a7b, 0x3cb8a6, 0xe8a13c, 0x9a7fd4, 0xe87a3c, 0x6ab86a, 0xd8c95a];
+const BUS_UNIFORM = [0x2e5f8a, 0x3a6ea5, 0x2e5f8a, 0x35506e];
+let carDriverSeq = 0, busDriverSeq = 0;
+// Figur sopir duduk menghadap +z lokal grup (diputar ke +x kendaraan =
+// arah jalan), di sisi kanan kendaraan (+z lokal kendaraan, setir kanan
+// Indonesia; moncong +x). Tangan di rim setir, kepala di bawah atap/kaca.
+function buildDriver(g, bus) {
+  const variant = bus ? [5, 2, 7, 4][busDriverSeq % 4] : [1, 3, 6, 0][carDriverSeq % 4];
+  const seq = bus ? busDriverSeq++ : carDriverSeq++;
+  const skin = DRIVER_SKIN[variant], hair = DRIVER_HAIR[variant];
+  const shirt = bus ? BUS_UNIFORM[seq % 4] : CAR_SHIRT[variant];
+  const seatCol = bus ? 0x35506e : 0x3c4652;
+  const d = new THREE.Group();
+  // posisi duduk: mobil kepala y1,92 di bawah atap 2,25; bus kepala y3,30
+  // di pita kaca 2,60-3,72, mulut di atas dasbor/sill
+  d.position.set(bus ? 4.35 : 0.22, bus ? 2.62 : 1.28, bus ? 0.78 : 0.48);
+  d.rotation.y = Math.PI / 2;
+  g.add(d);
+  const headR = bus ? 0.33 : 0.31, headY = bus ? 0.68 : 0.64;
+  // kursi sopir
+  pBox(0.88, 0.18, 0.85, seatCol, 0, -0.02, -0.05, d);
+  pBox(0.88, 0.95, 0.18, seatCol, 0, 0.38, -0.44, d, { rx: 0.1 });
+  // torso + kepala + telinga
+  part(new THREE.CapsuleGeometry(0.41, 0.45, 5, 12), shirt, 0, 0.16, 0, d, { s: [1, 1, 0.78] });
+  pSph(headR, skin, 0, headY, 0, d);
+  for (const sx of [-1, 1]) pSph(0.08, skin, sx * headR, headY - 0.02, 0, d, { s: [0.55, 1, 0.8] });
+  // wajah pool bersama, mood fokus menyetir (varian selaras aksesoris)
+  const face = peopleFaceMesh(variant, 'driving', 0.67 * headR / 0.35);
+  face.position.y = headY;
+  d.add(face);
+  // rambut / topi seragam bus / variasi gaya seperti penumpang
+  const cap = bus ? (variant === 5 || variant === 7) : variant === 0;
+  if (cap) {
+    part(new THREE.SphereGeometry(headR + 0.05, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
+      bus ? 0x24384e : shirt, 0, headY + 0.06, 0, d);
+    pSph(1, bus ? 0x24384e : shirt, 0, headY + 0.14, headR + 0.08, d, { s: [0.24, 0.03, 0.2], rx: -0.14 });
+    part(new THREE.SphereGeometry(headR + 0.04, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      hair, 0, headY + 0.04, -0.07, d, { rx: -0.55 });
+  } else {
+    part(new THREE.SphereGeometry(headR + 0.045, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      hair, 0, headY + 0.05, -0.05, d, { rx: -0.38 });
+    if (variant === 1 || variant === 6) {          // rambut panjang di belakang
+      part(new THREE.CapsuleGeometry(0.26, 0.55, 4, 10), hair, 0, headY - 0.42, -0.26, d,
+        { s: [1.15, 1, 0.55] });
+      for (const sx of [-1, 1])
+        part(new THREE.CapsuleGeometry(0.1, 0.4, 4, 8), hair, sx * 0.31, headY - 0.3, -0.07, d, { s: [1, 1, 0.7] });
+    }
+    if (variant === 2 || variant === 4) pSph(0.17, hair, 0, headY + 0.34, -0.22, d);  // bun
+  }
+  if (variant === 3) {                              // kacamata bertangkai
+    for (const sx of [-1, 1]) {
+      part(new THREE.TorusGeometry(0.102, 0.018, 8, 20), 0x33424f, sx * 0.12, headY + 0.03, 0.306, d);
+      pBox(0.03, 0.03, 0.32, 0x33424f, sx * 0.24, headY + 0.06, 0.14, d, { ry: sx * 0.18 });
+    }
+    pBox(0.11, 0.03, 0.03, 0x33424f, 0, headY + 0.06, 0.31, d);
+  }
+  if (variant === 5)                                // jenggot rahang, mulut terlihat
+    pSph(0.26, hair, 0, headY - 0.27, 0.13, d, { s: [0.92, 0.72, 0.62] });
+  // setir + kolom + tangan di rim (jam 9 & 3)
+  const wheelY = bus ? 0.24 : 0.26, wheelZ = bus ? 0.72 : 0.7, wheelR = bus ? 0.34 : 0.25;
+  part(new THREE.TorusGeometry(wheelR, 0.045, 8, 20), 0x22282f, 0, wheelY, wheelZ, d, { rx: -0.45 });
+  pBox(wheelR * 1.7, 0.07, 0.06, 0x22282f, 0, wheelY, wheelZ, d, { rx: -0.45 });
+  pLimb([0, wheelY - 0.05, wheelZ - 0.02], [0, wheelY - 0.34, wheelZ + 0.3], 0.06, 0x2c343e, d);
+  for (const sx of [-1, 1]) {
+    const hand = [sx * wheelR * 0.92, wheelY + 0.04, wheelZ - 0.03];
+    pLimb([sx * 0.4, 0.44, 0.02], hand, 0.13, shirt, d);
+    pSph(0.125, skin, hand[0], hand[1], hand[2], d);
+  }
+  g.userData.driver = {
+    side: 'kanan',
+    head: [d.position.x, d.position.y + headY, d.position.z],
+    wheel: [d.position.x + wheelZ, d.position.y + wheelY, d.position.z],
+    variant,
+  };
+}
 function vehicle({ len, wid, hgt, color, bus = false }) {
   const g = new THREE.Group();
   const paint = M(color, { roughness: 0.32, metalness: 0.35 });
-  const bodyY = bus ? hgt / 2 + 0.55 : hgt * 0.42 + 0.5;
-  box(len, bus ? hgt : hgt * 0.85, wid, paint, 0, bodyY, 0, g);
+  // bus: badan cat hanya sampai sill jendela (y2,60) agar interior + sopir
+  // terlihat lewat pita kaca; mobil: badan seperti semula
+  const bodyY = bus ? 1.575 : hgt * 0.42 + 0.5;
+  box(len, bus ? 2.05 : hgt * 0.85, wid, paint, 0, bodyY, 0, g);
   if (bus) {
-    box(len - 0.7, 1.15, wid + 0.06, glassMat, 0, hgt + 0.15, 0, g).castShadow = false;
+    glassBox(len - 0.7, 1.12, wid + 0.06, 0, 3.16, 0, g);
+    box(len - 0.4, 0.34, wid + 0.06, paint, 0, 3.86, 0, g);          // rim atap
     box(len - 1.6, 0.5, wid - 0.5, M(0xe8e2d2), 0, hgt + 1.05, 0, g);
-    box(0.3, 1.9, wid - 0.7, glassMat, len / 2 + 0.05, hgt - 0.15, 0, g).castShadow = false;
+    glassBox(0.3, 1.15, wid - 0.7, len / 2 + 0.05, 3.18, 0, g);     // kaca depan
+    // pilar jendela samping + depan (cat, ter-merge ke badan)
+    for (const px of [-3.6, -1.2, 1.2, 3.6]) for (const pz of [-1, 1])
+      box(0.16, 1.12, 0.1, paint, px, 3.16, pz * (wid / 2 + 0.03), g);
+    for (const pz of [-1, 1])
+      box(0.25, 1.15, 0.18, paint, len / 2 - 0.12, 3.16, pz * (wid / 2 - 0.05), g);
+    // interior: lantai, plafon, dinding belakang, dasbor, baris kursi kosong
+    pBox(len - 1.0, 0.14, wid - 0.3, 0x3c4652, 0, 2.56, 0, g);
+    pBox(len - 1.0, 0.12, wid - 0.3, 0xd8d2c2, 0, 3.76, 0, g);
+    pBox(0.14, 1.15, wid - 0.3, 0xb8b0a0, -5.3, 3.15, 0, g);
+    pBox(0.5, 0.24, wid - 0.5, 0x2c343e, 5.38, 2.72, 0, g);
+    for (const rx of [2.6, 0.6, -1.4, -3.4]) for (const rz of [-0.8, 0.8]) {
+      pBox(0.75, 0.16, 0.95, 0x35506e, rx, 2.95, rz, g);
+      pBox(0.16, 0.85, 0.95, 0x2e4a66, rx - 0.38, 3.3, rz, g);
+    }
     // pintu geser depan (+4.2, untuk naik) & belakang (-4.2, untuk turun)
     // di sisi trotoar (lokal +z); daun pintu meluncur membuka ke samping
     g.userData.busDoors = [];
@@ -27,7 +165,7 @@ function vehicle({ len, wid, hgt, color, bus = false }) {
         const leaf = new THREE.Group();
         leaf.position.set(dx + sx * 0.42, 1.78, wid / 2 + 0.13);
         box(0.8, 2.68, 0.1, paint, 0, 0, 0, leaf);
-        box(0.62, 1.15, 0.06, glassMat, 0, 0.55, 0.05, leaf).castShadow = false;
+        glassBox(0.62, 1.15, 0.06, 0, 0.55, 0.05, leaf);
         box(0.62, 0.16, 0.06, M(0xf0c98a), 0, -1.05, 0.05, leaf).castShadow = false;
         g.add(leaf);
         leaves.push({ m: leaf, closed: dx + sx * 0.42, open: dx + sx * 1.28 });
@@ -37,10 +175,21 @@ function vehicle({ len, wid, hgt, color, bus = false }) {
     // papan tujuan kecil di sisi pintu
     box(2.6, 0.55, 0.1, M(0x16222e), 0.4, 3.32, wid / 2 + 0.06, g).castShadow = false;
   } else {
-    const cabin = box(len * 0.52, hgt * 0.72, wid - 0.55, glassMat, -len * 0.04, hgt + 0.42, 0, g);
-    cabin.castShadow = false;
+    glassBox(len * 0.52, hgt * 0.72, wid - 0.55, -len * 0.04, hgt + 0.42, 0, g);
     box(len * 0.56, 0.22, wid - 0.4, paint, -len * 0.04, hgt * 1.38 + 0.5, 0, g);
+    // interior mobil: lantai kabin, dasbor, kursi penumpang depan + bangku
+    // belakang (vertex-color, ter-merge bersama sopir jadi 1 mesh)
+    pBox(0.4, 0.22, 1.7, 0x2c343e, 1.05, 1.48, 0, g);
+    for (const px of [1.14, -1.58]) for (const pz of [-1, 1])
+      box(0.11, 0.98, 0.11, paint, px, 1.8, pz * 0.94, g);
+    for (const pz of [-1, 1])
+      box(0.1, 0.98, 0.1, paint, -0.55, 1.8, pz * 0.95, g);  // pilar B di belakang sopir
+    pBox(0.85, 0.18, 0.88, 0x3c4652, 0.17, 1.26, -0.48, g);
+    pBox(0.18, 0.95, 0.88, 0x3c4652, -0.22, 1.66, -0.48, g, { rz: 0.1 });
+    pBox(0.5, 0.5, 1.7, 0x3c4652, -1.05, 1.4, 0, g);
+    pBox(0.18, 0.8, 1.7, 0x35404c, -1.38, 1.75, 0, g);
   }
+  buildDriver(g, bus);
   const wheelMat = M(0x1d2126, { roughness: 0.9 });
   const wr = bus ? 0.72 : 0.55;
   const wheels = [];
@@ -58,7 +207,7 @@ function vehicle({ len, wid, hgt, color, bus = false }) {
   // bayangan kontak menempel
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(len + 1.2, wid + 1.0),
     new THREE.MeshBasicMaterial({ color: 0x10151c, transparent: true, opacity: 0.34, depthWrite: false }));
-  contact.rotation.x = -Math.PI / 2; contact.position.y = 0.16; g.add(contact);
+  contact.rotation.x = -Math.PI / 2; contact.position.y = 0.16; contact.renderOrder = 1; g.add(contact);
   g.userData.wheels = wheels;
   scene.add(g);
   return g;

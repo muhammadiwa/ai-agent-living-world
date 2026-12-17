@@ -47,9 +47,12 @@ for (let f = 1; f < FLOORS; f++) {
   for (const sx of [-1, 1]) box(0.7, 0.55, BD + 0.5, bandMat, sx * (BW / 2 - 0.1), f * FH, 0, office);
 }
 
-// fasad kaca depan (+z)
-const glassMat = M(0x4a6b80, { roughness: 0.22, metalness: 0.45 });
-const litMat = M(0xffc978, { emissive: 0xffa63d, emissiveIntensity: 0.95, roughness: 0.4 });
+// fasad kaca depan (+z). glassMat/litMat cukup metalik+halus agar memantulkan
+// environment langit (PMREM di timeMode); tanpa env keduanya tampak navy pekat.
+// litMat = pane "menyala": warnanya di-lerp palet waktu — siang kebiruan
+// seperti kaca biasa (bukan checkerboard kuning), senja/malam hangat menyala.
+const glassMat = M(0x5d8299, { roughness: 0.16, metalness: 0.55 });
+const litMat = M(0xffc978, { emissive: 0xffa63d, emissiveIntensity: 0.95, roughness: 0.18, metalness: 0.35 });
 const mullMat = M(0x2b3540, { roughness: 0.5, metalness: 0.4 });
 const glassL1Mat = M(0x9fc4d8, { roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false });
 for (let f = 0; f < FLOORS; f++) {

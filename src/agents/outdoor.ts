@@ -63,7 +63,7 @@ function buildOutdoorAvatar(agent) {
   // wajah sama dengan avatar meja (canvas bersama, ekspresi per status)
   head.add(faces[agent.key].makeMesh());
   const hairCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.595, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+    new THREE.SphereGeometry(0.595, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
   hairCap.position.set(0, 0.08, -0.09); hairCap.rotation.x = -0.38;
   hairCap.castShadow = true; head.add(hairCap);
   if (agent.style === 'long' || agent.style === 'bob') {

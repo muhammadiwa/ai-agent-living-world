@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { persistPanelCollapsed, setHud, useHud } from '../../state/store';
+import { AgentFilter, matchesAgent, type StatusFilter } from './AgentFilter';
 import { readablePair } from './contrast';
 
 export function AgentPanel({ onFocus, onDemo, onReset }: {
@@ -7,6 +9,9 @@ export function AgentPanel({ onFocus, onDemo, onReset }: {
   onReset: () => void;
 }) {
   const { agents, panelCollapsed } = useHud();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<StatusFilter>('semua');
+  const shown = agents.filter((a) => matchesAgent(a, query, filter));
   return (
     <aside className={`agent-panel pop${panelCollapsed ? ' collapsed' : ''}`}
       aria-label="Status 10 agent clone">
@@ -26,9 +31,22 @@ export function AgentPanel({ onFocus, onDemo, onReset }: {
       </div>
       <div className="sub">Status clone, default idle. Klik nama untuk fokus kamera ke agent-nya.</div>
       <div id="agent-list">
-        {agents.map((a) => (
+        {!panelCollapsed && (
+          <AgentFilter idPrefix="agent" query={query} setQuery={setQuery}
+            filter={filter} setFilter={setFilter}
+            shown={shown.length} total={agents.length} />
+        )}
+        {shown.length === 0 && agents.length > 0 && (
+          <div className="filter-empty">
+            Tidak ada agent cocok. <button type="button"
+              onClick={() => { setQuery(''); setFilter('semua'); }}>
+              Reset filter</button>
+          </div>
+        )}
+        {shown.map((a) => (
           <button key={a.key} className={`agent-row st-${a.status}`} data-agent={a.key}
-            title={`Fokus ke ${a.name}`} onClick={() => onFocus(a.key)}>
+            aria-label={`Fokus kamera ke ${a.name}, status ${a.statusLabel}`}
+            onClick={() => onFocus(a.key)}>
             <span className="agent-avatar" style={readablePair(a.colorHex)}>{a.name[0]}</span>
             <span className="agent-main">
               <span className="agent-line">

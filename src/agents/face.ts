@@ -10,8 +10,9 @@ import * as THREE from 'three';
  * mata/alis, bulu mata, freckles, tahi lalat, lip tint, kumis (Bima).
  */
 export type FaceStatus = 'idle' | 'working' | 'waiting' | 'blocked' | 'review' | 'done' | 'failed';
-/** Ekspresi orang non-agent: penumpang menunggu / pengunjung CAFE santai. */
-export type PeopleMood = 'calm' | 'relaxed';
+/** Ekspresi orang non-agent: penumpang menunggu / pengunjung CAFE santai /
+ *  sopir fokus menyetir (tatapan ke depan, alis sedikit turun). */
+export type PeopleMood = 'calm' | 'relaxed' | 'driving';
 type FaceMood = FaceStatus | PeopleMood;
 
 interface FaceTraits {
@@ -71,6 +72,7 @@ function drawFace(g: CanvasRenderingContext2D, t: FaceTraits, status: FaceMood) 
   if (status === 'idle') { ex.mouth = 'smile'; }
   if (status === 'calm') { ex.gazeX = 6; ex.lid = 0.14; ex.mouth = 'smile'; }
   if (status === 'relaxed') { ex.gazeY = 2; ex.lid = 0.24; ex.mouth = 'smile'; ex.blushBoost = 1.25; }
+  if (status === 'driving') { ex.browTilt = 7; ex.browLift = 3; ex.lid = 0.24; ex.gazeY = 3; ex.mouth = 'flat'; }
 
   // --- blush pipi halus ---
   for (const sx of [-1, 1]) {

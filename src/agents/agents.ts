@@ -39,12 +39,12 @@ function limb(a, b, r, mat, parent) {
   m.castShadow = true; parent.add(m); return m;
 }
 function blob(rx, ry, rz, mat, x, y, z, parent) {
-  const m = new THREE.Mesh(cachedGeo('blob', () => new THREE.SphereGeometry(1, 14, 10)), mat);
+  const m = new THREE.Mesh(cachedGeo('blob', () => new THREE.SphereGeometry(1, 12, 8)), mat);
   m.scale.set(rx, ry, rz); m.position.set(x, y, z);
   m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
 }
 function capsule(r, len, mat, x, y, z, parent) {
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 14), mat);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mat);
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
 }
 function deskLabelTexture(agent) {
@@ -221,7 +221,7 @@ for (const agent of AGENTS) {
   faceMesh.position.set(0, 3.2, -0.02); faceMesh.rotation.y = Math.PI;
   av.add(faceMesh);
   const hairMat = M(agent.hair, { roughness: 0.95 });
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.595, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.595, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
   hairCap.position.set(0, 3.28, 0.09); hairCap.rotation.x = 0.38; hairCap.castShadow = true; av.add(hairCap);
   if (agent.style === 'long' || agent.style === 'bob') {
     const len = agent.style === 'long' ? 1.55 : 0.8;
@@ -286,5 +286,43 @@ for (const agent of AGENTS) {
   };
 }
 
-  Object.assign(ctx, { AGENTS, STATUS_COLORS, STATUS_LABEL, limb, blob, capsule, deskLabelTexture, screenTexture, nameSprite, agentState, faces, deskTopMat, deskSideMat });
+  // Micro-motion avatar meja: avatar ter-merge per material, jadi yang
+  // dianimasikan grup utuhnya — napas/typing bounce halus mengikuti status
+  // nyata (working lebih aktif, blocked merosot, review bergoyang mikir).
+  // Amplitudo kecil agar tangan tetap terasa di keyboard, bukan melayang.
+  let deskT = 0;
+  const reducedMotion = typeof matchMedia !== 'undefined'
+    && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function updateDeskLife(dt: number) {
+    if (reducedMotion) return;
+    deskT += dt;
+    AGENTS.forEach((agent, i) => {
+      const s = agentState[agent.key];
+      const av = s?.avatar;
+      if (!av || !av.visible) return;
+      const ph = deskT + i * 1.37;
+      let bob = Math.sin(ph * 1.6) * 0.012;          // napas idle
+      let lean = Math.sin(ph * 0.9) * 0.006;
+      let sway = 0;
+      if (s.status === 'working') {
+        bob = Math.abs(Math.sin(ph * 7)) * 0.02;      // typing bounce
+        lean = 0.02 + Math.sin(ph * 3.5) * 0.008;
+      } else if (s.status === 'review') {
+        sway = Math.sin(ph * 1.1) * 0.02;             // mikir, goyang pelan
+        lean = 0.012;
+      } else if (s.status === 'blocked' || s.status === 'failed') {
+        bob = Math.sin(ph * 1.2) * 0.006;
+        lean = 0.045;                                  // merosot
+      } else if (s.status === 'done') {
+        bob = Math.abs(Math.sin(ph * 3.2)) * 0.03;    // lega
+      } else if (s.status === 'waiting') {
+        sway = Math.sin(ph * 0.7) * 0.014;
+      }
+      av.position.y = bob;
+      av.rotation.x = lean;
+      av.rotation.z = sway;
+    });
+  }
+
+  Object.assign(ctx, { AGENTS, STATUS_COLORS, STATUS_LABEL, limb, blob, capsule, deskLabelTexture, screenTexture, nameSprite, agentState, faces, deskTopMat, deskSideMat, updateDeskLife });
 }

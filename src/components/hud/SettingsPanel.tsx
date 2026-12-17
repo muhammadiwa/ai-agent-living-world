@@ -91,6 +91,16 @@ export function SettingsPanel({ open, onClose, onQuality, onTimeMode, onReset }:
               onClick={onReset}>Reset ke idle</button>
           </div>
         </div>
+        <div className="set-row">
+          <div>
+            <div className="set-label">Shortcut keyboard</div>
+            <div className="set-desc">
+              <kbd>1</kbd>–<kbd>7</kbd> panel Gedung/Agent/Tugas/Pipeline/
+              Analitik/Aktivitas/Pengaturan · <kbd>/</kbd> cari agent di
+              Tugas · <kbd>?</kbd> pengaturan · <kbd>Esc</kbd> tutup panel.
+            </div>
+          </div>
+        </div>
         <div className="integ-note">
           <b>Integrasi Diperlukan:</b> rebuild VM ini belum terhubung ke akun sosial,
           backend status, atau metrik asli. Status agent berubah lewat API{' '}

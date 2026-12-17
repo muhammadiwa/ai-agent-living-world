@@ -54,6 +54,7 @@ await shot('45-menu-desktop.png');
 for (const [key, sel, file] of [
   ['tugas', '.sheet.open .task-row', '46b-menu-tugas.png'],
   ['pipeline', '.sheet.dark.open', '46-menu-pipeline.png'],
+  ['analitik', '.sheet.open .analytics-tiles', '66-menu-analitik.png'],
   ['aktivitas', '.sheet.open .log-list, .sheet.open .log-empty', '47-menu-aktivitas.png'],
   ['pengaturan', '.sheet.open select', '48-menu-pengaturan.png'],
 ]) {
@@ -77,6 +78,48 @@ const tugas = await page.evaluate(() => ({
 }));
 check('tugas 10 baris + brief disabled berlabel integrasi',
   tugas.rows === 10 && tugas.briefDisabled && tugas.note, JSON.stringify(tugas));
+// filter pencarian Tugas: cari nara -> 1 baris; reset -> 10 lagi
+await page.type('#tugas-search', 'nara'); await wait(350);
+const filtered = await page.evaluate(() =>
+  document.querySelectorAll('.sheet.open .task-row').length);
+check('filter tugas nara = 1 baris', filtered === 1, 'rows=' + filtered);
+await page.evaluate(() => {
+  const i = document.querySelector('#tugas-search');
+  i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.click('.sheet.open .filter-reset'); await wait(350);
+const unfiltered = await page.evaluate(() =>
+  document.querySelectorAll('.sheet.open .task-row').length);
+check('filter tugas reset = 10 baris', unfiltered === 10, 'rows=' + unfiltered);
+await page.keyboard.press('Escape'); await wait(350);
+// shortcut: 5 = Analitik, angka konsisten dgn status API, / fokus cari
+await page.keyboard.press('5'); await wait(450);
+const analytics = await page.evaluate(() => {
+  window.livingWorld.setAgentStatus('qa', 'blocked', 'audit analitik');
+  window.livingWorld.setAgentStatus('research', 'working', 'audit analitik');
+  return new Promise((res) => setTimeout(() => res({
+    open: !!document.querySelector('#sheet-analitik.open'),
+    tiles: [...document.querySelectorAll('.analytics-num')]
+      .map((e) => e.textContent),
+    queue: document.querySelectorAll('#sheet-analitik .task-row').length,
+    integ: document.querySelectorAll('.analytics-integ').length,
+  }), 350));
+});
+check('shortcut 5 analitik + tile/queue konsisten',
+  analytics.open && analytics.tiles[1] === '1' && analytics.tiles[2] === '1'
+  && analytics.queue === 1 && analytics.integ === 6,
+  JSON.stringify(analytics));
+await page.evaluate(() => {
+  window.livingWorld.setAgentStatus('qa', 'idle', '');
+  window.livingWorld.setAgentStatus('research', 'idle', '');
+});
+await page.keyboard.press('/'); await wait(450);
+const slash = await page.evaluate(() => ({
+  tugas: !!document.querySelector('#sheet-tugas.open'),
+  focused: document.activeElement?.id === 'tugas-search',
+}));
+check('shortcut / buka tugas + fokus cari', slash.tugas && slash.focused,
+  JSON.stringify(slash));
 await page.keyboard.press('Escape'); await wait(350);
 // pengaturan: ubah kualitas + waktu lewat select asli
 await page.click('.rail button[data-rail="pengaturan"]'); await wait(400);
@@ -152,6 +195,7 @@ await shot('51-menu-mobile.png');
 for (const [key, sel, file] of [
   ['tugas', '.sheet.open', '52b-menu-mobile-tugas.png'],
   ['pipeline', '.sheet.dark.open', '52-menu-mobile-pipeline.png'],
+  ['analitik', '.sheet.open', '66-menu-mobile-analitik.png'],
   ['aktivitas', '.sheet.open', '53-menu-mobile-aktivitas.png'],
   ['pengaturan', '.sheet.open', '54-menu-mobile-pengaturan.png'],
   ['agent', '.agent-panel', '55-menu-mobile-agent.png'],
