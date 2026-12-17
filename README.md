@@ -215,6 +215,16 @@ belum masuk subset itu.
   halus agar memantulkan langit. Census view semua siang tidak berubah
   (1.338 mesh, 1.052 draw call, 400.824 segitiga, 9 lampu; audit
   `scripts/audit-env.mjs`, screenshot `68-env-before/after-*`).
+- Menu hilang lagi di panel kecil (2026-12-17): regresi penambahan menu
+  — rail 5→7 tombol jadi 346px (keluar layar di panel tinggi <=346,
+  menabrak judul/toolbar di landscape pendek), toolbar 10 preset
+  menyembunyikan Taman/L1-L4 di scroll horizontal tanpa scrollbar
+  (lebar <=560), nav mobile 7 item memotong Pengaturan (lebar <=360).
+  Fix: toolbar wrap/grid 5x2 di sempit, nav flex merata selalu muat,
+  rail 2 kolom di landscape pendek + judul ringkas di sangat pendek.
+  Audit baru `scripts/audit-viewport.mjs` 63 cek (rect+hit-test semua
+  tombol di 15 ukuran 320x568..1600x1000 + klik asli ukuran ekstrem),
+  audit menu 54 + migrasi PASS, screenshot `69-viewport-*`.
 
 ## Batas yang diketahui
 - GitHub Pages belum aktif (lihat Online); `index.html` di root adalah

@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { RailIcons } from './icons';
 
 export type RailKey =
@@ -46,17 +45,10 @@ export function MobileNav({ active, onRail }: {
     gedung: 'Gedung', agent: 'Agent', tugas: 'Tugas', pipeline: 'Pipeline',
     analitik: 'Analitik', aktivitas: 'Aktivitas', pengaturan: 'Atur',
   };
-  const navRef = useRef<HTMLElement>(null);
-  // 6 item: di layar sangat sempit nav bisa digeser horizontal; item aktif
-  // selalu digeser masuk agar tidak tersembunyi di luar tepi.
-  useEffect(() => {
-    if (!active) return;
-    navRef.current
-      ?.querySelector<HTMLElement>(`button[data-rail="${active}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [active]);
+  // 7 item selalu muat satu baris (flex merata di CSS): tidak ada item
+  // yang tersembunyi di scroll horizontal tanpa scrollbar.
   return (
-    <nav className="mobile-nav" aria-label="Panel Living World" ref={navRef}>
+    <nav className="mobile-nav" aria-label="Panel Living World">
       {ITEMS.map((it) => (
         <button key={it.key} type="button" data-rail={it.key}
           aria-pressed={active === it.key}
@@ -64,7 +56,7 @@ export function MobileNav({ active, onRail }: {
           onClick={() => onRail(it.key)}>
           {RailIcons[it.key]}
           {it.key === 'agent' && <span className="rail-badge" aria-hidden="true">10</span>}
-          {labels[it.key]}
+          <span className="mobile-nav-label">{labels[it.key]}</span>
         </button>
       ))}
     </nav>

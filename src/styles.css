@@ -435,20 +435,32 @@
       border-radius: 20px; row-gap: 3px;
     }
     .hud-phase-manual { display: none; }
-    .toolbar { bottom: calc(86px + env(safe-area-inset-bottom)); left: 10px; right: 10px; transform: none; max-width: none; }
+    /* toolbar 10 preset: wrap jadi 2 baris di layar sempit, BUKAN scroll
+       horizontal tanpa scrollbar (Taman/L1-L4 dulu tersembunyi di kanan) */
+    .toolbar {
+      bottom: calc(86px + env(safe-area-inset-bottom)); left: 10px; right: 10px;
+      transform: none; max-width: none; flex-wrap: wrap; justify-content: center;
+      row-gap: 4px; overflow: visible; border-radius: 28px;
+    }
     .toolbar.pop { animation-name: pop-in; }
-    .toolbar button { padding: 8px 13px; min-height: 44px; font-size: 12.5px; }
+    .toolbar button {
+      padding: 8px 10px; min-height: 44px; font-size: 12.5px; flex: 1 1 auto;
+    }
+    /* nav 7 item: flex merata selalu muat, tidak ada yang terpotong kanan */
     .mobile-nav {
       position: fixed; left: 10px; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 32;
-      display: flex; gap: 2px; padding: 6px; overflow-x: auto; scrollbar-width: none;
+      display: flex; gap: 2px; padding: 6px; overflow: visible;
       background: var(--glass); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
       border: 1px solid var(--line); border-radius: 26px; box-shadow: var(--shadow);
     }
     .mobile-nav button {
-      appearance: none; border: 0; cursor: pointer; flex: 1 0 54px; position: relative;
+      appearance: none; border: 0; cursor: pointer; flex: 1 1 0; position: relative;
       background: transparent; color: var(--dim); border-radius: 20px;
       display: flex; flex-direction: column; align-items: center; gap: 2px;
-      padding: 7px 2px 6px; min-height: 52px; min-width: 44px; font-size: 10px; font-weight: 700;
+      padding: 7px 1px 6px; min-height: 52px; min-width: 0; font-size: 10px; font-weight: 700;
+    }
+    .mobile-nav-label {
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .mobile-nav button svg { width: 20px; height: 20px; }
     .mobile-nav button.active { background: var(--accent-strong); color: #fff; }
@@ -597,5 +609,59 @@
   @media (max-width: 760px) {
     #sheet-analitik { width: 100%; }
     .analytics-tiles { grid-template-columns: repeat(2, 1fr); }
-    .mobile-nav button { flex-basis: 48px; font-size: 9.5px; }
+    .mobile-nav button { font-size: 9.5px; }
+  }
+
+  /* ===== viewport ekstrem: menu tidak boleh hilang/keluar layar =====
+     Regresi penambahan menu: rail 5->7 tombol (Tugas+Analitik) jadi
+     346px dan keluar layar/menabrak judul+toolbar di panel pendek;
+     toolbar 10 preset + nav 7 item tersembunyi di scroll horizontal
+     tanpa scrollbar di panel sempit. Audit: scripts/audit-viewport.mjs */
+  /* landscape pendek (panel artifact lebar tapi rendah): rail 2 kolom
+     4 baris agar 7 tombol muat tanpa menabrak judul di atas/toolbar
+     di bawah; toolbar digeser kanan menjauhi rail */
+  @media (max-height: 520px) and (min-width: 761px) {
+    .rail {
+      display: grid; grid-template-columns: repeat(2, 44px);
+      gap: 4px; padding: 6px; border-radius: 28px; left: 12px;
+    }
+    .toolbar {
+      left: auto; right: 12px; transform: none; bottom: 12px;
+    }
+    .toolbar.pop { animation-name: pop-in; }
+  }
+  /* sangat pendek: judul ringkas + tombol 40px agar rail 2 kolom tetap
+     di antara judul dan toolbar, tidak ada yang keluar layar */
+  @media (max-height: 420px) and (min-width: 761px) {
+    .rail { grid-template-columns: repeat(2, 40px); }
+    .rail button { width: 40px; height: 40px; }
+    .hud-title { padding: 7px 12px 7px 7px; }
+    .hud-icon { width: 32px; height: 32px; border-radius: 11px; font-size: 16px; }
+    .hud-title h1 { font-size: 14.5px; }
+    .hud-live { display: none; }
+    .hud-status { padding: 7px 13px; }
+    .toolbar { bottom: 8px; padding: 5px; }
+    .toolbar button { min-height: 40px; padding: 7px 13px; }
+    .agent-panel { top: 64px; max-height: calc(100dvh - 140px); }
+  }
+  /* 541-620px: tombol toolbar ringkas agar 10 preset muat satu baris
+     (tanpa ini L4 sendirian melar di baris kedua) */
+  @media (max-width: 620px) {
+    .toolbar button { padding: 8px 7px; font-size: 12px; }
+  }
+  /* <=520px: toolbar grid 5x2 rapi (Semua..Halte / Taman..L4) */
+  @media (max-width: 520px) {
+    .toolbar {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .toolbar button { padding: 8px 4px; }
+  }
+  /* sempit: toolbar 2 baris lebih tinggi, panel/sheet beri ruang
+     agar tidak tertutup toolbar+nav yang melayang di atasnya */
+  @media (max-width: 520px) {
+    .agent-panel { bottom: calc(204px + env(safe-area-inset-bottom)); }
+    .sheet { max-height: calc(100dvh - 216px); }
+    .sheet-body { padding-bottom: calc(232px + env(safe-area-inset-bottom)); }
+    .pipe-list-wrap { padding-bottom: calc(232px + env(safe-area-inset-bottom)); }
   }

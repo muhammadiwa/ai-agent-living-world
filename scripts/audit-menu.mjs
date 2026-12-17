@@ -42,6 +42,11 @@ await page.goto('file://' + resolve('dist/index.html'), { waitUntil: 'domcontent
 await page.waitForFunction('window.__ready === true', { timeout: 90000 });
 await page.evaluate(() => { window.__freeze(); window.__setTimeMode('siang', true); window.__setView('semua', true); });
 await wait(600);
+// hentikan render loop WebGL (frame terakhir tetap tampil): audit ini
+// soal klik + layout HUD; tanpa ini screenshot SwiftShader ~60 dtk/panel
+// dan audit timeout sebelum selesai. Scene dicakup audit-migration.
+await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+await wait(300);
 
 // HUD dasar terlihat
 for (const [name, sel] of [['title', '.hud-title'], ['clock', '.hud-status'], ['rail', '.rail'], ['toolbar', '.toolbar'], ['hint', '.hint']]) {
