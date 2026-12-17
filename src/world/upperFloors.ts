@@ -3,7 +3,7 @@ import type { WorldContext } from '../types';
 
 /** Modul hasil migrasi dari main.js (baris 2801-2953), perilaku dipertahankan. */
 export function buildUpperFloors(ctx: WorldContext) {
-  const { M, box, cyl, office, BW, BD, FH, STAIR_DOOR_Z, mullMat, woodTexture, acousticMats, stripLightMat, pendantShade, plantIn, limb, blob, deskTopMat, deskSideMat, glassWall, sofaUnit, simpleChair, analyticsScreen, signBoard, bookShelf, counterUnit, coffeeTable } = ctx;
+  const { M, box, cyl, office, BW, BD, FH, STAIR_DOOR_Z, mullMat, woodTexture, acousticMats, stripLightMat, pendantShade, plantIn, limb, blob, deskTopMat, deskSideMat, glassWall, sofaUnit, simpleChair, analyticsScreen, analyticsTex, signBoard, bookShelf, counterUnit, coffeeTable } = ctx;
 // ---------- interior lantai 2-4 (sederhana, rapi, pintu lift bebas) ----------
 const UPPER_FLOORS = [
   { f: 1, title: 'LANTAI 2', sub: 'Meeting & Workspace', carpet: 0xd9f0dc, cw: 31, cd: 13.5, cz: -1 },
@@ -259,7 +259,7 @@ for (const { f, title, sub, carpet, cw, cd, cz } of UPPER_FLOORS) {
           M(0x2ea88a, { roughness: 0.5, emissive: 0x1d7a5f, emissiveIntensity: 0.55 }));
         shade.position.set(dx, 2.92, 0); g.add(shade);
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 9),
-          M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.2 }));
+          M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.4 }));
         bulb.position.set(dx, 2.78, 0); g.add(bulb);
       }
       // tumpukan buku + mug + kertas di atas meja
@@ -297,51 +297,264 @@ for (const { f, title, sub, carpet, cw, cd, cz } of UPPER_FLOORS) {
     plantIn(8.5, -11.2, 1.05, room);
   }
   if (f === 3) {
-    // ===== L4 Boardroom & CEO (sama seperti space) =====
-    // meja boardroom tengah + 10 kursi eksekutif gelap + dokumen
-    const bt = new THREE.Group(); bt.position.set(0, 0.24, 0); room.add(bt);
-    box(12.4, 0.28, 4.3, M(0x8a6844, { roughness: 0.65 }), 0, 1.62, 0, bt);
-    box(12.0, 0.5, 3.9, M(0x6e5238, { roughness: 0.8 }), 0, 1.3, 0, bt);
-    for (const dx of [-5, 5]) box(0.5, 1.3, 3.4, M(0x5a4230, { roughness: 0.85 }), dx, 0.65, 0, bt);
-    for (const cx of [-4.5, -1.5, 1.5, 4.5]) {
-      simpleChair(bt, cx, -3.1, Math.PI, 0x22303a);
-      simpleChair(bt, cx, 3.1, 0, 0x22303a);
-      box(1.15, 0.06, 1.55, M(0xf7f0df, { roughness: 0.9 }), cx, 1.8, -1.35, bt).castShadow = false;
-      box(1.15, 0.06, 1.55, M(0xf7f0df, { roughness: 0.9 }), cx, 1.8, 1.35, bt).castShadow = false;
+    // ===== L4 Boardroom & CEO — dipoles agar sebagus space =====
+    // Layout tetap seperti space (boardroom tengah, CEO kaca kiri-belakang,
+    // lounge kanan, trofi belakang-kanan); yang ditingkatkan material,
+    // proporsi, dan detail. Pintu lift (x~23, z 6,9), pintu CEO
+    // (x -19,6..-16, z=-1) dan koridornya tetap bebas furnitur.
+    const walnut = M(0x6e5238, { roughness: 0.8 });
+    const walnutDark = M(0x5a4230, { roughness: 0.85 });
+    const brass = M(0xc9a25e, { roughness: 0.32, metalness: 0.8 });
+    const leather = M(0x22303a, { roughness: 0.92 });
+    const leatherTan = M(0xa9713f, { roughness: 0.7 });
+    const cream = M(0xf7f0df, { roughness: 0.9 });
+    // --- karpet berlapis di bawah boardroom (di atas karpet krem generik) ---
+    box(19.5, 0.07, 11.5, leather, 0, 0.34, 0, room).castShadow = false;
+    box(18.7, 0.075, 10.7, leatherTan, 0, 0.345, 0, room).castShadow = false;
+    box(17.9, 0.08, 9.9, cream, 0, 0.35, 0, room).castShadow = false;
+    for (const sx of [-6, 0, 6])
+      box(0.16, 0.085, 9.9, brass, sx, 0.355, 0, room).castShadow = false;
+    // --- panel dinding belakang: slat kayu mengapit layar + wainscot ---
+    for (let i = 0; i < 9; i++) {
+      box(0.42, 5.6, 0.14, i % 2 ? walnut : walnutDark, -11.6 + i * 0.72, 3.1, -13.18, room).castShadow = false;
+      box(0.42, 5.6, 0.14, i % 2 ? walnutDark : walnut, 6.2 + i * 0.72, 3.1, -13.18, room).castShadow = false;
     }
-    simpleChair(bt, -7.3, 0, -Math.PI / 2, 0x22303a);
-    simpleChair(bt, 7.3, 0, Math.PI / 2, 0x22303a);
-    // layar command center dinding belakang
-    analyticsScreen(room, 0, 4.1, -13.05, 13.5, 4.2, 0);
-    // ruang kaca CEO kiri-belakang, bukaan pintu x -19,6..-16
+    box(44, 1.15, 0.14, walnutDark, 0, 0.82, -13.2, room).castShadow = false;
+    box(44, 0.12, 0.18, brass, 0, 1.45, -13.18, room).castShadow = false;
+    // sconce dinding hangat di sela slat (emissive, tanpa point light baru)
+    for (const sx of [-8.7, 9.1]) {
+      box(0.16, 1.5, 0.16, brass, sx, 4.3, -13.05, room).castShadow = false;
+      box(0.34, 1.1, 0.3, M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.4 }),
+        sx, 4.3, -12.92, room).castShadow = false;
+    }
+    // --- kursi eksekutif membulat: bantalan, lengan, kaki bintang beroda ---
+    function execChair(parent, x, z, ry, main = leather, accent = leatherTan) {
+      const g = new THREE.Group(); g.position.set(x, 0.24, z); g.rotation.y = ry; parent.add(g);
+      blob(0.92, 0.22, 0.86, main, 0, 1.06, 0, g);
+      const back = blob(0.88, 0.88, 0.2, main, 0, 2.02, 0.74, g); back.rotation.x = 0.12;
+      const backPanel = blob(0.58, 0.58, 0.08, leather, 0, 2.02, 0.9, g); backPanel.rotation.x = 0.12;
+      const head = box(0.92, 0.4, 0.3, main, 0, 3.02, 0.88, g); head.rotation.x = 0.12;
+      for (const dx of [-0.28, 0.28]) {
+        const post = cyl(0.04, 0.04, 0.34, brass, dx, 2.8, 0.82, g);
+        post.rotation.x = 0.12; post.castShadow = false;
+      }
+      // jahitan tengah sandaran + bantal lumbar tan
+      box(1.2, 0.62, 0.24, accent, 0, 1.62, 0.52, g).rotation.x = 0.12;
+      for (const dx of [-0.98, 0.98]) {
+        cyl(0.06, 0.06, 0.62, brass, dx, 1.35, 0.42, g);
+        const arm = box(0.3, 0.22, 1.4, main, dx, 1.72, 0.02, g);
+        arm.castShadow = false;
+      }
+      cyl(0.11, 0.14, 0.85, mullMat, 0, 0.58, 0, g);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.35;
+        limb(new THREE.Vector3(0, 0.24, 0),
+          new THREE.Vector3(Math.cos(a) * 0.92, 0.15, Math.sin(a) * 0.92), 0.065, mullMat, g);
+        cyl(0.14, 0.14, 0.12, walnutDark, Math.cos(a) * 0.98, 0.14, Math.sin(a) * 0.98, g);
+      }
+      return g;
+    }
+    // --- meja boardroom walnut + runner brass + set per kursi ---
+    const bt = new THREE.Group(); bt.position.set(0, 0.24, 0); room.add(bt);
+    box(13.2, 0.3, 4.7, walnut, 0, 1.68, 0, bt);
+    box(13.45, 0.14, 4.95, walnutDark, 0, 1.5, 0, bt);
+    box(12.7, 0.08, 1.15, leather, 0, 1.86, 0, bt).castShadow = false;
+    for (const sz of [-0.62, 0.62])
+      box(12.7, 0.09, 0.09, brass, 0, 1.86, sz, bt).castShadow = false;
+    for (const dx of [-5.4, 5.4]) {
+      box(0.65, 1.42, 3.7, walnutDark, dx, 0.72, 0, bt);
+      box(0.8, 0.16, 3.9, brass, dx, 0.1, 0, bt).castShadow = false;
+    }
+    box(10.2, 0.55, 0.3, walnutDark, 0, 1.05, 0, bt);
+    // centerpiece: vas + tanaman + karaf & gelas di runner
+    cyl(0.42, 0.3, 0.62, brass, 0, 2.2, 0, bt);
+    const centerLeaf = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10),
+      M(0x5da85f, { roughness: 1, flatShading: true }));
+    centerLeaf.position.set(0, 2.85, 0); centerLeaf.castShadow = true; bt.add(centerLeaf);
+    for (const dx of [-3.4, 3.4]) {
+      cyl(0.2, 0.26, 0.72, M(0xbfe3f5, { roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.28, depthWrite: false }),
+        dx, 2.26, 0, bt).castShadow = false;
+      cyl(0.07, 0.07, 0.22, brass, dx, 2.72, 0, bt).castShadow = false;
+    }
+    const seatCols = [0xe8730c, 0x2ea88a, 0x2f7fd0, 0xe85d9e];
+    [-4.8, -1.6, 1.6, 4.8].forEach((cx, i) => {
+      for (const side of [-1, 1]) {
+        execChair(bt, cx, side * 3.45, side < 0 ? Math.PI : 0);
+        const zSeat = side * 1.62;
+        // alas kulit + dokumen ber-header warna + pulpen
+        box(1.7, 0.05, 1.35, leather, cx, 1.86, zSeat, bt).castShadow = false;
+        const doc = box(1.15, 0.05, 1.5, cream, cx - 0.12, 1.9, zSeat, bt);
+        doc.castShadow = false; doc.rotation.y = side * (0.06 + i * 0.03);
+        box(1.15, 0.055, 0.3, M(seatCols[i], { roughness: 0.8 }),
+          cx - 0.12, 1.905, zSeat - side * 0.58, bt).castShadow = false;
+        const pen = cyl(0.035, 0.035, 0.85, brass, cx + 0.62, 1.92, zSeat, bt);
+        pen.rotation.z = Math.PI / 2; pen.rotation.y = 0.4; pen.castShadow = false;
+        // gelas air + tatakan
+        cyl(0.3, 0.3, 0.04, brass, cx + 0.95, 1.86, zSeat - side * 0.42, bt).castShadow = false;
+        cyl(0.17, 0.14, 0.44, M(0xbfe3f5, { roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.28, depthWrite: false }),
+          cx + 0.95, 2.1, zSeat - side * 0.42, bt).castShadow = false;
+        // mikrofon leher angsa menghadap kursi
+        const micBase = new THREE.Vector3(cx - 0.85, 1.88, side * 0.95);
+        const micMid = new THREE.Vector3(cx - 0.85, 2.5, side * 1.05);
+        const micTip = new THREE.Vector3(cx - 0.85, 2.62, side * 1.45);
+        cyl(0.22, 0.26, 0.09, walnutDark, micBase.x, 1.88, micBase.z, bt).castShadow = false;
+        limb(micBase, micMid, 0.035, mullMat, bt).castShadow = false;
+        limb(micMid, micTip, 0.035, mullMat, bt).castShadow = false;
+        blob(0.11, 0.11, 0.16, walnutDark, micTip.x, micTip.y, micTip.z, bt).castShadow = false;
+      }
+    });
+    // kursi ujung (ketua) sedikit lebih besar, aksen tan penuh
+    const headChairL = execChair(bt, -8.1, 0, -Math.PI / 2, leatherTan, leather);
+    headChairL.scale.setScalar(1.12);
+    const headChairR = execChair(bt, 8.1, 0, Math.PI / 2, leather, leatherTan);
+    headChairR.scale.setScalar(1.12);
+    for (const sx of [-1, 1]) {
+      box(1.35, 0.05, 1.7, leather, sx * 5.95, 1.86, 0, bt).castShadow = false;
+      box(1.15, 0.05, 1.5, cream, sx * 5.95, 1.9, 0, bt).castShadow = false;
+    }
+    // lampu linear brass di atas meja (emissive, tanpa point light baru)
+    for (const dx of [-4.4, 0, 4.4])
+      cyl(0.035, 0.035, 1.5, brass, dx, FH - 1.0, 0, room).castShadow = false;
+    box(11.6, 0.16, 0.5, brass, 0, FH - 1.78, 0, room).castShadow = false;
+    box(11.2, 0.12, 0.34, M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.4 }),
+      0, FH - 1.9, 0, room).castShadow = false;
+    // layar command center dinding belakang, bingkai brass
+    box(14.6, 4.9, 0.16, brass, 0, 4.15, -13.14, room).castShadow = false;
+    analyticsScreen(room, 0, 4.15, -13.02, 14.1, 4.45, 0);
+    plantIn(-10.9, -11.7, 1.35, room); plantIn(11.9, -11.7, 1.2, room);
+    // --- ruang kaca CEO kiri-belakang, bukaan pintu x -19,6..-16 ---
     glassWall(room, -12.6, -6.5, 11, Math.PI / 2, 5.2);
     glassWall(room, -21.3, -1, 3.4, 0, 5.2);
     glassWall(room, -14.3, -1, 3.4, 0, 5.2);
     box(3.6, 0.5, 0.24, mullMat, -17.8, 5.45, -1, room);
-    genericDesk(room, -17.8, -8.3, 0x22303a);
-    // sign CEO menempel dinding belakang di atas meja (bukan melayang di depan meja)
-    signBoard(room, 'CEO', -17.8, 5.15, -13.1, 2.6, 0.75, 0);
-    // sofa CEO menempel dinding barat menghadap timur: bukaan pintu ruang
-    // kaca x -19,6..-16 di z=-1 dan koridor masuk ke meja bebas furnitur
+    // karpet CEO + meja eksekutif custom menghadap pintu
+    box(9.6, 0.07, 10.6, leather, -17.8, 0.33, -7, room).castShadow = false;
+    box(8.9, 0.075, 9.9, cream, -17.8, 0.335, -7, room).castShadow = false;
+    const ceo = new THREE.Group(); ceo.position.set(-17.8, 0.24, -8.6); room.add(ceo);
+    box(6.4, 0.3, 2.9, walnut, 0, 1.66, 0, ceo);
+    box(6.65, 0.14, 3.15, walnutDark, 0, 1.48, 0, ceo);
+    for (const dx of [-2.85, 2.85]) {
+      box(0.95, 1.4, 2.6, walnutDark, dx, 0.72, 0, ceo);
+      for (let d = 0; d < 3; d++)
+        box(0.8, 0.07, 0.08, brass, dx, 0.45 + d * 0.42, 1.34, ceo).castShadow = false;
+    }
+    // monitor analytics + alas kulit + dokumen + lampu meja brass
+    box(2.9, 1.85, 0.09, mullMat, -0.9, 2.95, -0.75, ceo);
+    const ceoScr = new THREE.Mesh(new THREE.PlaneGeometry(2.72, 1.68),
+      new THREE.MeshBasicMaterial({ map: analyticsTex }));
+    ceoScr.position.set(-0.9, 2.95, -0.69); ceo.add(ceoScr);
+    cyl(0.07, 0.07, 0.85, mullMat, -0.9, 2.2, -0.85, ceo);
+    box(2.2, 0.05, 1.5, leather, 0.4, 1.84, 0.55, ceo).castShadow = false;
+    box(1.2, 0.06, 1.55, cream, 0.35, 1.88, 0.55, ceo).castShadow = false;
+    box(1.2, 0.065, 0.32, M(0xe8730c, { roughness: 0.8 }), 0.35, 1.885, -0.05, ceo).castShadow = false;
+    cyl(0.34, 0.4, 0.12, brass, 2.45, 1.87, -0.7, ceo);
+    limb(new THREE.Vector3(2.45, 1.9, -0.7), new THREE.Vector3(2.2, 3.0, -0.45), 0.05, brass, ceo);
+    const ceoShade = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.55, 20, 1, true),
+      pendantShade);
+    ceoShade.position.set(2.12, 3.08, -0.38); ceoShade.rotation.z = 0.5; ceo.add(ceoShade);
+    const ceoBulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 9),
+      M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.4 }));
+    ceoBulb.position.set(2.02, 2.92, -0.34); ceo.add(ceoBulb);
+    // tumpukan buku + mug + tanaman kecil di meja CEO
+    [[-2.55, 0.75, 0xd64545], [-2.5, 0.72, 0x2f7fd0], [-2.58, 0.78, 0xf2b134]].forEach(([bx, bz, bc], i) =>
+      box(1.05 - i * 0.1, 0.14, 0.78, M(bc, { roughness: 0.9 }), bx, 1.88 + i * 0.15, bz, ceo)
+        .rotation.y = i * 0.16);
+    cyl(0.17, 0.14, 0.42, M(0xe8730c, { roughness: 0.8 }), 1.75, 2.02, 0.8, ceo);
+    plantIn(2.6, 0.85, 0.42, ceo).position.y = 1.81;
+    // kursi CEO di belakang meja + 2 kursi tamu di depan (koridor pintu bebas:
+    // tamu di z lokal 3,4 = dunia -5,2, pintu di z=-1 tetap lega)
+    const ceoChair = execChair(ceo, 0, -2.55, Math.PI, leatherTan, leather);
+    ceoChair.scale.setScalar(1.15);
+    execChair(ceo, -1.7, 3.4, 0);
+    execChair(ceo, 1.7, 3.4, 0);
+    // rak buku + kredenza dinding belakang CEO, sign CEO di atasnya
+    bookShelf(room, -20.6, -12.75, 0, 4.6, 3, 7, 3.4);
+    box(4.4, 1.5, 1.1, walnutDark, -14.9, 0.99, -12.7, room);
+    box(4.6, 0.14, 1.25, walnut, -14.9, 1.8, -12.7, room);
+    plantIn(-16.2, -12.7, 0.5, room).position.y = 1.87;
+    signBoard(room, 'CEO', -17.8, 5.35, -13.1, 2.8, 0.8, 0);
+    // sofa CEO dinding barat + bantal + meja samping + lampu lantai
     sofaUnit(room, -21.85, -5.9, Math.PI / 2, 5.0, 0x22303a);
-    plantIn(-21.6, -11.9, 1.25, room);
-    // lounge eksekutif kanan-depan
+    box(1.05, 1.05, 0.36, M(0xe8730c, { roughness: 0.95 }), -21.7, 1.85, -7.6, room).rotation.z = 0.2;
+    box(1.05, 1.05, 0.36, cream, -21.7, 1.85, -4.3, room).rotation.z = -0.15;
+    cyl(0.55, 0.55, 0.12, walnut, -21.9, 1.35, -2.6, room);
+    cyl(0.07, 0.09, 1.1, brass, -21.9, 0.8, -2.6, room);
+    cyl(0.3, 0.36, 0.14, brass, -13.4, 0.32, -11.9, room);
+    cyl(0.05, 0.05, 3.4, brass, -13.4, 2.0, -11.9, room);
+    const floorShade = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.8, 20, 1, true),
+      cream);
+    floorShade.position.set(-13.4, 3.95, -11.9); room.add(floorShade);
+    plantIn(-21.6, -11.9, 1.15, room);
+    // --- lounge eksekutif kanan-depan: karpet, bantal, detail meja kopi ---
+    box(11.5, 0.07, 9.5, M(0x5da85f, { roughness: 0.95 }), 17.6, 0.33, 7.4, room).castShadow = false;
+    box(10.8, 0.075, 8.8, cream, 17.6, 0.335, 7.4, room).castShadow = false;
     sofaUnit(room, 16.5, 9.2, Math.PI, 6.4, 0x5da85f);
     sofaUnit(room, 21.6, 2.4, -Math.PI / 2, 5.0, 0xf2b134);
+    box(1.15, 1.15, 0.4, M(0xe85d9e, { roughness: 0.95 }), 14.6, 1.9, 9.0, room).rotation.x = -0.25;
+    box(1.15, 1.15, 0.4, cream, 18.4, 1.9, 9.0, room).rotation.x = -0.25;
+    box(1.15, 1.15, 0.4, M(0x2f7fd0, { roughness: 0.95 }), 21.4, 1.9, 0.9, room).rotation.z = 0.2;
     coffeeTable(room, 15.2, 7.15, 4.6);   // selatan koridor pintu lift/titik tunggu
-    // lemari trofi dinding belakang kanan, 4 piala emas
-    const trophy = new THREE.Group(); trophy.position.set(17.5, 0.24, -12.9); room.add(trophy);
-    box(6.2, 3.1, 0.85, M(0x8a6844, { roughness: 0.8 }), 0, 1.55, 0, trophy);
-    box(5.7, 0.14, 0.95, M(0xa87f52), 0, 1.55, 0.08, trophy);
-    for (let i = 0; i < 4; i++) {
-      const tx = -2.25 + i * 1.5;
-      cyl(0.36, 0.2, 0.78, M(0xd8b95e, { metalness: 0.75, roughness: 0.3 }), tx, 2.35, 0.15, trophy);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 9),
-        M(0xffd98a, { metalness: 0.7, roughness: 0.3 }));
-      ball.position.set(tx, 2.92, 0.15); trophy.add(ball);
-      cyl(0.09, 0.17, 0.42, M(0xd8b95e, { metalness: 0.75, roughness: 0.3 }), tx, 1.8, 0.15, trophy);
+    box(1.25, 0.14, 0.9, M(0x8b5cf6, { roughness: 0.9 }), 14.4, 1.24, 7.0, room).rotation.y = 0.2;
+    box(1.1, 0.13, 0.82, M(0xe8730c, { roughness: 0.9 }), 14.45, 1.37, 7.02, room).rotation.y = -0.1;
+    cyl(0.17, 0.14, 0.42, M(0x2ea88a, { roughness: 0.5 }), 16.1, 1.38, 7.45, room);
+    plantIn(15.2, 6.55, 0.45, room).position.y = 1.17;
+    // lampu lantai lounge + tanaman sudut
+    cyl(0.32, 0.38, 0.14, brass, 20.9, 0.32, 11.9, room);
+    cyl(0.05, 0.05, 3.6, brass, 20.9, 2.1, 11.9, room);
+    const loungeShade = new THREE.Mesh(new THREE.ConeGeometry(0.78, 0.85, 20, 1, true),
+      cream);
+    loungeShade.position.set(20.9, 4.15, 11.9); room.add(loungeShade);
+    plantIn(12.3, 12.2, 1.25, room);
+    // --- lemari trofi kaca dinding belakang kanan: 2 rak, 8 piala, backlight ---
+    const trophy = new THREE.Group(); trophy.position.set(17.5, 0.24, -12.75); room.add(trophy);
+    box(6.6, 4.3, 0.7, walnutDark, 0, 2.15, -0.25, trophy);
+    box(6.9, 0.22, 1.05, walnut, 0, 4.42, 0, trophy);
+    box(6.9, 0.3, 1.05, walnut, 0, 0.15, 0, trophy);
+    for (const sx of [-3.3, 3.3]) box(0.22, 4.3, 1.0, walnut, sx, 2.15, 0, trophy);
+    box(6.4, 0.14, 0.9, walnut, 0, 2.25, 0, trophy);
+    box(6.2, 0.1, 0.12, M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.4 }),
+      0, 4.22, 0.32, trophy).castShadow = false;
+    box(6.2, 0.1, 0.12, M(0xffe9bd, { emissive: 0xffd28a, emissiveIntensity: 2.4 }),
+      0, 2.42, 0.32, trophy).castShadow = false;
+    const gold = M(0xd8b95e, { metalness: 0.8, roughness: 0.28 });
+    const silver = gold;
+    for (let shelf = 0; shelf < 2; shelf++) {
+      const yBase = shelf === 0 ? 0.3 : 2.32;
+      for (let i = 0; i < 4; i++) {
+        const tx = -2.4 + i * 1.6;
+        const mat = (i + shelf) % 3 === 2 ? silver : gold;
+        box(0.72, 0.16, 0.55, walnutDark, tx, yBase + 0.08, 0.05, trophy);
+        cyl(0.09, 0.17, 0.42, mat, tx, yBase + 0.37, 0.05, trophy);
+        cyl(0.38, 0.2, 0.8, mat, tx, yBase + 0.95, 0.05, trophy);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 9), mat);
+        ball.position.set(tx, yBase + 1.52, 0.05); ball.castShadow = true; trophy.add(ball);
+        // pegangan piala dua sisi
+        for (const hx of [-0.42, 0.42]) {
+          const handle = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 18), mat);
+          handle.position.set(tx + hx, yBase + 1.02, 0.05); trophy.add(handle);
+        }
+        box(0.55, 0.2, 0.05, brass, tx, yBase + 0.2, 0.36, trophy).castShadow = false;
+      }
     }
-    plantIn(11.8, -11.9, 1.2, room); plantIn(-11.9, 12.3, 1.25, room);
+    const trophyGlass = box(6.5, 4.15, 0.06,
+      M(0xbfe3f5, { roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.28, depthWrite: false }),
+      0, 2.2, 0.52, trophy);
+    trophyGlass.castShadow = false;
+    signBoard(room, 'PENCAPAIAN', 17.5, 5.25, -13.12, 4.6, 0.72, 0, { bg: '#22303a' });
+    plantIn(-11.9, 12.3, 1.25, room); plantIn(8.9, 12.3, 1.1, room);
+    // karya dinding barat + timur (bingkai walnut, bidang warna tenang)
+    for (const [ax, az, ry, col] of [
+      [-23.25, 6.5, Math.PI / 2, 0x2ea88a], [-23.25, 10.5, Math.PI / 2, 0xe8730c],
+      [23.25, -8.5, -Math.PI / 2, 0x8b5cf6],
+    ]) {
+      const art = new THREE.Group(); art.position.set(ax, 3.9, az); art.rotation.y = ry; room.add(art);
+      box(3.3, 4.3, 0.14, walnutDark, 0, 0, 0, art).castShadow = false;
+      box(2.9, 3.9, 0.16, cream, 0, 0, 0.02, art).castShadow = false;
+      const disc = cyl(0.95, 0.95, 0.1, M(col, { roughness: 0.85 }), -0.4, 0.7, 0.12, art);
+      disc.rotation.x = Math.PI / 2; disc.castShadow = false;
+      box(1.9, 0.5, 0.1, M(col, { roughness: 0.85 }), 0.25, -1.15, 0.12, art).castShadow = false;
+      box(1.3, 0.28, 0.1, walnut, -0.55, -1.75, 0.12, art).castShadow = false;
+    }
   }
 }
 

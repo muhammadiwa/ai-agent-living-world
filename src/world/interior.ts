@@ -147,18 +147,73 @@ function simpleChair(parent, x, z, ry, color) {
   return g;
 }
 function analyticsTexture() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  // Layar command center: header, kartu status pipeline, grafik batang +
+  // garis tren, dan daftar tahap — tanpa angka bisnis karangan (label saja).
+  const c = document.createElement('canvas'); c.width = 1536; c.height = 640;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#16222e'; g.fillRect(0, 0, 1024, 512);
-  g.fillStyle = '#f5efe2'; g.font = '700 52px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'left';
-  g.fillText('ANALYTICS', 48, 82);
+  const grad = g.createLinearGradient(0, 0, 0, 640);
+  grad.addColorStop(0, '#1b2a3a'); grad.addColorStop(1, '#101a26');
+  g.fillStyle = grad; g.fillRect(0, 0, 1536, 640);
+  g.fillStyle = '#e8730c'; g.fillRect(0, 0, 1536, 10);
+  g.textAlign = 'left';
+  g.fillStyle = '#f5efe2'; g.font = '800 58px "Segoe UI", system-ui, sans-serif';
+  g.fillText('ANALYTICS · COMMAND CENTER', 56, 92);
+  g.fillStyle = '#9fb2bf'; g.font = '600 30px "Segoe UI", system-ui, sans-serif';
+  g.fillText('Pipeline Konten — status tahap produksi', 58, 140);
+  g.fillStyle = '#2ea88a'; g.beginPath(); g.arc(1420, 74, 16, 0, 7); g.fill();
+  g.fillStyle = '#f5efe2'; g.font = '700 30px "Segoe UI", system-ui, sans-serif';
+  g.fillText('LIVE', 1352, 86);
+  // kartu tahap pipeline
+  const stages = [
+    ['Research', '#2ea88a'], ['Ideation', '#8b5cf6'], ['Script', '#f2b134'],
+    ['Visual', '#e85d9e'], ['QA', '#d64545'], ['Approval', '#e8730c'],
+  ];
+  stages.forEach(([label, col], i) => {
+    const x = 56 + i * 242;
+    g.fillStyle = 'rgba(245,239,226,.07)';
+    g.beginPath(); g.roundRect(x, 176, 218, 108, 18); g.fill();
+    g.fillStyle = col; g.beginPath(); g.arc(x + 34, 212, 13, 0, 7); g.fill();
+    g.fillStyle = '#f5efe2'; g.font = '700 32px "Segoe UI", system-ui, sans-serif';
+    g.fillText(label, x + 60, 224);
+    g.fillStyle = 'rgba(245,239,226,.45)';
+    g.fillRect(x + 28, 248, 150 - (i % 3) * 34, 12);
+  });
+  // panel grafik batang + garis tren
+  g.fillStyle = 'rgba(245,239,226,.05)';
+  g.beginPath(); g.roundRect(56, 322, 930, 262, 20); g.fill();
   const cols = ['#2ea88a', '#f2b134', '#e85d9e', '#2f7fd0', '#5da85f', '#8b5cf6', '#ef4444'];
+  const tops: number[] = [];
   for (let i = 0; i < 7; i++) {
-    const h = 120 + ((i * 67) % 210);
-    g.fillStyle = cols[i]; g.fillRect(70 + i * 132, 452 - h, 82, h);
+    const h = 74 + ((i * 53) % 132);
+    const x = 116 + i * 124, y = 548 - h;
+    tops.push(y);
+    g.fillStyle = cols[i];
+    g.beginPath(); g.roundRect(x, y, 72, h, 10); g.fill();
   }
-  g.strokeStyle = 'rgba(245,239,226,.5)'; g.lineWidth = 3;
-  g.beginPath(); g.moveTo(48, 452); g.lineTo(976, 452); g.stroke();
+  g.strokeStyle = '#ffe3c2'; g.lineWidth = 6; g.lineJoin = 'round';
+  g.beginPath();
+  tops.forEach((y, i) => {
+    const x = 152 + i * 124;
+    if (i === 0) g.moveTo(x, y - 18); else g.lineTo(x, y - 18);
+  });
+  g.stroke();
+  g.fillStyle = '#ffe3c2';
+  tops.forEach((y, i) => { g.beginPath(); g.arc(152 + i * 124, y - 18, 9, 0, 7); g.fill(); });
+  g.strokeStyle = 'rgba(245,239,226,.4)'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(92, 548); g.lineTo(950, 548); g.stroke();
+  // panel kanan: daftar cek QA / approval
+  g.fillStyle = 'rgba(245,239,226,.05)';
+  g.beginPath(); g.roundRect(1022, 322, 458, 262, 20); g.fill();
+  g.fillStyle = '#f5efe2'; g.font = '700 34px "Segoe UI", system-ui, sans-serif';
+  g.fillText('Gerbang kualitas', 1058, 380);
+  const rows = [['QA fakta & brand', '#2ea88a'], ['Hak cipta aset', '#f2b134'],
+    ['Human Approval', '#e8730c'], ['Jadwal publish', '#2f7fd0']];
+  rows.forEach(([label, col], i) => {
+    const y = 424 + i * 44;
+    g.fillStyle = col; g.beginPath(); g.arc(1078, y - 10, 11, 0, 7); g.fill();
+    g.fillStyle = '#dbe6ee'; g.font = '600 30px "Segoe UI", system-ui, sans-serif';
+    g.fillText(label, 1108, y);
+  });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
@@ -318,5 +373,5 @@ bookShelf(interior, -11.9, 5.9, Math.PI / 2, 6.8, 3, 7, 3.6);
 }
 plantIn(11.7, 2.4, 1.15); plantIn(-11, -11.9, 1.2); plantIn(11.6, -11.9, 1.2);
 
-  Object.assign(ctx, { interior, woodTexture, floorIn, rug, CEIL_DY, acousticMats, stripLightMat, pendantShade, plantIn, glassWall, sofaUnit, simpleChair, analyticsScreen, signBoard, bookShelf, counterUnit, coffeeTable });
+  Object.assign(ctx, { interior, woodTexture, floorIn, rug, CEIL_DY, acousticMats, stripLightMat, pendantShade, plantIn, glassWall, sofaUnit, simpleChair, analyticsScreen, analyticsTex, signBoard, bookShelf, counterUnit, coffeeTable });
 }

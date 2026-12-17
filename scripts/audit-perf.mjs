@@ -2,7 +2,7 @@
 // Baseline sebelum optimasi (2026-12-15): 4.373 mesh, 6.749 call, 890.558 tri, 17 lampu.
 import puppeteer from 'puppeteer';
 import { resolve } from 'node:path';
-const browser = await puppeteer.launch({ headless: true,
+const browser = await puppeteer.launch({ headless: true, protocolTimeout: 600000,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
@@ -10,7 +10,7 @@ const errors = [];
 page.on('pageerror', e => { errors.push(e.message); console.log('[pageerror]', e.message); });
 page.setDefaultNavigationTimeout(120000);
 await page.goto('file://' + resolve('dist/index.html'), { waitUntil: 'domcontentloaded' });
-await page.waitForFunction('window.__ready === true', { timeout: 90000 });
+await page.waitForFunction('window.__ready === true', { timeout: 300000 });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 await page.evaluate(() => window.__setTimeMode('siang', true));
 const stats = {};
@@ -25,7 +25,9 @@ await browser.close();
 // dinamis, segmen capsule/blob/rambut diturunkan): 1.338 mesh,
 // 1.559 call view semua, 582.924 tri, 9 lampu.
 const fail = [];
-if (stats.semua.meshes > 1360) fail.push('meshes ' + stats.semua.meshes);
+// batas mesh 1380: detail poles L4 (2026-12-17) menambah bucket material;
+// draw call & segitiga tetap di bawah batas lama
+if (stats.semua.meshes > 1380) fail.push('meshes ' + stats.semua.meshes);
 if (stats.semua.calls > 1700) fail.push('calls ' + stats.semua.calls);
 if (stats.semua.triangles > 650000) fail.push('triangles ' + stats.semua.triangles);
 if (stats.semua.lights > 12) fail.push('lights ' + stats.semua.lights);
